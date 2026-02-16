@@ -8,15 +8,22 @@ import '../eta_client.dart';
 import '../providers/location_provider.dart';
 import '../services/location_service.dart';
 
+final cacheManagerProvider = Provider((ref) => CacheManager());
+
 final restaurantsProvider = FutureProvider.autoDispose((ref) async {
+  final cache = ref.watch(cacheManagerProvider);
+  final cached = cache.get<List<Restaurant>>(cacheKeyRestaurants);
+  if (cached != null) return cached;
   final res = await DeliverySupabase.client
       .from('restaurants')
       .select()
       .eq('is_open', true)
       .order('name');
-  return (res as List)
+  final list = (res as List)
       .map((e) => Restaurant.fromJson(Map<String, dynamic>.from(e as Map)))
       .toList();
+  cache.set(cacheKeyRestaurants, list, cacheTtlRestaurants);
+  return list;
 });
 
 final discoveryEtaProvider = FutureProvider.autoDispose<Map<String, int>>((

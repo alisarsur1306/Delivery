@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../theme/design_tokens.dart';
-
 /// Consistent AppBar: back button RTL-aware, title, optional actions.
 class AppBarCustom extends StatelessWidget implements PreferredSizeWidget {
   const AppBarCustom({

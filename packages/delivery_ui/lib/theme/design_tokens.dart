@@ -34,7 +34,7 @@ class DesignTokens {
   /// Card shadow (Caffein / Coffee Shop style)
   static List<BoxShadow> get cardShadow => [
         BoxShadow(
-          color: const Color(0xFF000000).withOpacity(0.06),
+          color: const Color(0xFF000000).withValues(alpha: 0.06),
           blurRadius: 12,
           offset: const Offset(0, 4),
         ),

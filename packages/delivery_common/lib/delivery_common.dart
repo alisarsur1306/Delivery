@@ -7,3 +7,4 @@ export 'src/dio_client.dart';
 export 'src/backend_client.dart';
 export 'src/result.dart';
 export 'src/strings.dart';
+export 'src/cache_manager.dart';

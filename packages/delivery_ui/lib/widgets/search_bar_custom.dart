@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../theme/design_tokens.dart';
 import 'text_input_field.dart';
 
 /// Elevated search field: debounce 300ms, clear button, RTL.
@@ -58,11 +57,12 @@ class _SearchBarCustomState extends State<SearchBarCustom> {
 
   @override
   Widget build(BuildContext context) {
-    return TextInputField(
-      controller: _controller,
-      hint: widget.hint ?? 'חיפוש...',
-      semanticLabel: widget.semanticLabel ?? 'שדה חיפוש',
-      variant: TextInputVariant.search,
+    return Semantics(
+      label: widget.semanticLabel ?? 'שדה חיפוש',
+      child: TextInputField(
+        controller: _controller,
+        hint: widget.hint ?? 'חיפוש...',
+        variant: TextInputVariant.search,
       onChanged: _onChanged,
       onSubmitted: widget.onSubmitted,
       suffixIcon: _controller.text.isNotEmpty
@@ -72,9 +72,10 @@ class _SearchBarCustomState extends State<SearchBarCustom> {
                 _controller.clear();
                 widget.onChanged?.call('');
               },
-              semanticLabel: 'נקה',
+              tooltip: 'נקה',
             )
           : null,
+      ),
     );
   }
 }

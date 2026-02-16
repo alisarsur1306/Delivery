@@ -15,8 +15,7 @@
     (Settings → API → Project API keys → anon public)
   - **service_role key** – לשימוש רק בשרת/סקריפטים  
     (Settings → API → service_role)
-  - **JWT Secret** – לבדיקת JWT ב־Backend  
-    (Settings → API → JWT Settings → JWT Secret)
+  - **JWT Secret** – לא נדרש ל־Backend (אימות Supabase מתבצע מול JWKS דרך SUPABASE_URL).
   - **Database connection string** – לחיבור ה־Backend ל־Postgres  
     (Settings → Database → Connection string → URI)
 
@@ -46,8 +45,8 @@
 
 - בתיקיית [backend/](../backend/) צור קובץ `.env` (או עדכן קיים) לפי [backend/.env.example](../backend/.env.example) עם ערכי **פרוד**:
   - `DATABASE_URL` – חיבור ל־Postgres (מ־Dashboard → Settings → Database).
-  - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`.
-  - `JWT_SECRET` – אותו ערך כמו JWT Secret ב־Supabase (לבדיקת JWT).
+  - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (אימות JWT מתבצע מול JWKS – אין צורך ב־SUPABASE_JWT_SECRET).
+  - `JWT_SECRET` – נדרש רק ל־routes שמשתמשים ב־auth.js; לא נדרש לאימות Supabase.
   - `NODE_ENV=production` אם מריצים את ה־Backend כפרוד.
   - `ALLOWED_ORIGINS` – דומיינים/פורטים שמהם מגישים את האפליקציות (כולל `http://localhost:...` אם בודקים מקומית).
 
