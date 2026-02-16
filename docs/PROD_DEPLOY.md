@@ -39,6 +39,23 @@
 - **Confirm email** – כבוי אם רוצים כניסה מיד אחרי הרשמה; אחרת להשאיר מופעל (וידוא אימייל).
 - (אופציונלי) **Leaked Password Protection** – מומלץ ([CODE_REVIEW_SECURITY.md](CODE_REVIEW_SECURITY.md)).
 
+### Edge Functions
+
+האפליקציה משתמשת ב־Edge Functions (pre-checkout-eta, delivery-eta, discovery-eta וכו'). יש לפרוס אותן לפרויקט Supabase אחרת יוחזר `NOT_FOUND`.
+
+לאחר התקנת [Supabase CLI](https://supabase.com/docs/guides/cli) (למשל `brew install supabase/tap/supabase` ב-Mac):
+
+1. **התחברות (פעם אחת):** `supabase login`
+2. **קישור לפרויקט:** `supabase link --project-ref <PROJECT_REF>`  
+   (PROJECT_REF = החלק מה-URL, למשל `sxbqadziceeivwsttbjr` מ־`https://sxbqadziceeivwsttbjr.supabase.co`)
+3. **פריסת פונקציות:**  
+   - כולן: `supabase functions deploy`  
+   - או בודדות: `supabase functions deploy pre-checkout-eta`, `supabase functions deploy delivery-eta`, `supabase functions deploy discovery-eta` (ולפי צורך: `validate-promo`, `sign-payment-request`)
+
+משתני סביבה של פונקציות (למשל `GOOGLE_MAPS_API_KEY`, `UPSTASH_REDIS_REST_URL`) מגדירים ב-Dashboard: **Project → Edge Functions → שם הפונקציה → Settings → Secrets**.
+
+אפשר גם להריץ את הסקריפט: `./scripts/deploy-edge-functions.sh` (דורש `SUPABASE_PROJECT_REF` או קישור קיים).
+
 ---
 
 ## 3. Backend – סביבת פרוד

@@ -19,6 +19,12 @@ function haversineKm(lat1, lon1, lat2, lon2) {
   return 12742 * Math.asin(Math.sqrt(a));
 }
 
+router.all('/pre-checkout', (req, res, next) => {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method Not Allowed', message: 'Use POST with body: restaurantId, lat?, lng?. Send Authorization: Bearer <token>.' });
+  }
+  next();
+});
 router.post('/pre-checkout', supabaseAuthMiddleware, attachProfileRole, async (req, res) => {
   try {
     const body = req.body;
