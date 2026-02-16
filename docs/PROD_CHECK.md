@@ -54,11 +54,13 @@ cd backend
 npm run dev
 ```
 
-בטרמינל אחר:
+בטרמינל אחר (מקומי):
 
 ```bash
 curl http://localhost:3000/api/health
 ```
+
+**פרוד (Render):** `curl https://delivery-backend-e75e.onrender.com/api/health` → `{"ok":true}`.
 
 **צפוי:** `{"ok":true}`.  
 אם Backend לא עולה – בדוק ש־`DATABASE_URL` נכון (סיסמה, host). אם פורט 3000 תפוס, עצור את התהליך הישן או שנה `PORT` ב־`.env`.
@@ -102,6 +104,6 @@ export SUPABASE_URL=... SUPABASE_ANON_KEY=...
 | רכיב        | איך בודקים                          |
 |------------|--------------------------------------|
 | Supabase   | סקריפט create-admin-user רץ בהצלחה  |
-| Backend    | `curl http://localhost:3000/api/health` מחזיר `{"ok":true}` |
+| Backend    | מקומי: `curl http://localhost:3000/api/health`. פרוד: `curl https://delivery-backend-e75e.onrender.com/api/health` → `{"ok":true}` |
 | Flutter    | הרשמה/כניסה עובדות באפליקציית לקוח  |
 | אדמין     | כניסה עם alisarsur1306@gmail.com עובדת באפליקציית אדמין |

@@ -1,5 +1,7 @@
 # פרטי התחברות – משתמשי דוגמה
 
+- **Backend (פרוד):** https://delivery-backend-e75e.onrender.com
+
 ## הרצת האפליקציה
 
 **הערה**: יש להגדיר SUPABASE_URL ו-SUPABASE_ANON_KEY כמשתני סביבה לפני הרצה.

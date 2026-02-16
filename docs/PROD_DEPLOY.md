@@ -43,12 +43,15 @@
 
 ## 3. Backend – סביבת פרוד
 
+השרת בפרוד (Render) זמין ב־**https://delivery-backend-e75e.onrender.com**. בדיקת health:  
+`curl https://delivery-backend-e75e.onrender.com/api/health` → `{"ok":true}`.
+
 - בתיקיית [backend/](../backend/) צור קובץ `.env` (או עדכן קיים) לפי [backend/.env.example](../backend/.env.example) עם ערכי **פרוד**:
   - `DATABASE_URL` – חיבור ל־Postgres (מ־Dashboard → Settings → Database).
   - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (אימות JWT מתבצע מול JWKS – אין צורך ב־SUPABASE_JWT_SECRET).
   - `JWT_SECRET` – נדרש רק ל־routes שמשתמשים ב־auth.js; לא נדרש לאימות Supabase.
   - `NODE_ENV=production` אם מריצים את ה־Backend כפרוד.
-  - `ALLOWED_ORIGINS` – דומיינים/פורטים שמהם מגישים את האפליקציות (כולל `http://localhost:...` אם בודקים מקומית).
+  - `ALLOWED_ORIGINS` – דומיינים/פורטים שמהם מגישים את האפליקציות. ב־Render יש להוסיף את `https://delivery-backend-e75e.onrender.com` ואת מקור אפליקציית הלקוח (למשל Flutter Web URL או `http://localhost:...` לבדיקות).
 
 - הרצת סקריפט יצירת אדמין:
   ```bash
@@ -89,6 +92,10 @@ export SUPABASE_ANON_KEY=your_anon_key
 
 הסקריפטים מריצים `flutter run -d chrome` עם ה־dart-define. למכשיר פיזי: העבר `-d <device_id>` (הרץ `flutter devices` לרשימת מכשירים).
 
+אם רוצים שאפליקציית הלקוח תקבל ETA/דמי משלוח מה-Backend (במקום Edge Function), הגדר גם `BACKEND_URL` והרץ עם הסקריפט (או העבר ידנית):  
+`--dart-define=BACKEND_URL=https://delivery-backend-e75e.onrender.com`  
+או: `export BACKEND_URL=https://delivery-backend-e75e.onrender.com` לפני `./scripts/run_customer.sh`.
+
 ### הרצה ידנית
 
 ```bash
@@ -97,6 +104,7 @@ cd apps/customer_app && flutter run -d chrome \
   --dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY
 ```
 
+(אם משתמשים ב-Backend ל-ETA: הוסף `--dart-define=BACKEND_URL=$BACKEND_URL`.)  
 אותו עיקרון ל־`partner_app`, `courier_app`, `admin_app`.
 
 ---
@@ -106,7 +114,7 @@ cd apps/customer_app && flutter run -d chrome \
 אחרי ששלבים 1–4 הושלמו, הרץ את **כל** השלבים ב־**[PROD_CHECK.md](PROD_CHECK.md)**:
 
 1. Supabase + DB (create-admin-user).
-2. Backend – `npm run dev` (או שרת פרוד) ו־`curl http://localhost:3000/api/health` → `{"ok":true}`.
+2. Backend – מקומי: `npm run dev` ו־`curl http://localhost:3000/api/health`. פרוד: `curl https://delivery-backend-e75e.onrender.com/api/health` → `{"ok":true}`.
 3. Flutter – הרשמה/כניסה באפליקציית לקוח.
 4. כניסת אדמין באפליקציית אדמין.
 

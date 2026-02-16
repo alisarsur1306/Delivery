@@ -10,6 +10,9 @@ import etaRoutes from './routes/eta.js';
 
 const app = express();
 
+// Trust proxy (e.g. Render, Nginx) so X-Forwarded-For is used for rate limiting and IP
+app.set('trust proxy', 1);
+
 // Configure Express CORS - restrict to allowed origins only
 const allowedOrigins = process.env.ALLOWED_ORIGINS
   ? process.env.ALLOWED_ORIGINS.split(',').map(origin => origin.trim())
