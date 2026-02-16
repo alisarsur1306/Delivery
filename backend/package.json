@@ -1,0 +1,29 @@
+{
+  "name": "delivery-backend",
+  "version": "1.0.0",
+  "description": "Wolt-like delivery app API",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js",
+    "db:generate": "prisma generate",
+    "db:push": "prisma db push",
+    "db:seed": "node prisma/seed.js"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.7.0",
+    "@supabase/supabase-js": "^2.95.3",
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "express-rate-limit": "^7.1.5",
+    "express-slow-down": "^2.0.1",
+    "jsonwebtoken": "^9.0.2",
+    "jwks-rsa": "^3.2.2",
+    "pg": "^8.18.0",
+    "prisma": "^5.7.0",
+    "socket.io": "^4.7.2"
+  }
+}

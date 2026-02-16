@@ -1,0 +1,19 @@
+# Minimal config for Supabase CLI (lint, link). Migrations in supabase/migrations/.
+# See https://supabase.com/docs/guides/cli/config
+
+[project]
+id = "delivery"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public"]
+
+[db]
+port = 54322
+shadow_port = 54320
+
+[studio]
+enabled = true
+port = 54323

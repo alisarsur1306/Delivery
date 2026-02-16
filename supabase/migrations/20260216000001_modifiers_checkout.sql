@@ -1,0 +1,184 @@
+-- Extend create_order_from_cart to support modifiers: validate, compute prices server-side, store snapshot.
+-- p_items: [{ menu_item_id, quantity, modifiers?: { selected: [{ groupId, optionId, name, price }] } }]
+
+CREATE OR REPLACE FUNCTION public.create_order_from_cart(
+  p_restaurant_id UUID,
+  p_delivery_address TEXT,
+  p_delivery_notes TEXT DEFAULT NULL,
+  p_delivery_fee DECIMAL(10,2) DEFAULT 0,
+  p_eta_minutes INT DEFAULT NULL,
+  p_promo_discount DECIMAL(10,2) DEFAULT 0,
+  p_items JSONB DEFAULT '[]'::jsonb
+)
+RETURNS UUID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_customer_id UUID := auth.uid();
+  v_order_id UUID;
+  v_subtotal DECIMAL(10,2) := 0;
+  v_total DECIMAL(10,2);
+  v_item JSONB;
+  v_menu_item_id UUID;
+  v_qty INT;
+  v_base_price DECIMAL(10,2);
+  v_modifiers_json JSONB;
+  v_modifiers_extra DECIMAL(10,2) := 0;
+  v_item_price DECIMAL(10,2);
+  v_selected JSONB;
+  v_opt JSONB;
+  v_mi_modifiers JSONB;
+  v_opt_price DECIMAL(10,2);
+  v_restaurant_open BOOLEAN;
+  v_validated_selected JSONB := '[]'::jsonb;
+BEGIN
+  IF v_customer_id IS NULL THEN
+    RAISE EXCEPTION 'Unauthorized';
+  END IF;
+
+  IF LENGTH(COALESCE(p_delivery_address, '')) < 5 OR LENGTH(p_delivery_address) > 500 THEN
+    RAISE EXCEPTION 'Invalid delivery address length';
+  END IF;
+  IF p_delivery_notes IS NOT NULL AND LENGTH(p_delivery_notes) > 500 THEN
+    RAISE EXCEPTION 'Invalid delivery notes length';
+  END IF;
+
+  SELECT is_open INTO v_restaurant_open
+  FROM public.restaurants
+  WHERE id = p_restaurant_id;
+  IF NOT FOUND OR NOT v_restaurant_open THEN
+    RAISE EXCEPTION 'Restaurant not found or closed';
+  END IF;
+
+  IF p_delivery_fee < 0 OR p_delivery_fee > 100 THEN
+    RAISE EXCEPTION 'Invalid delivery fee';
+  END IF;
+
+  IF p_eta_minutes IS NOT NULL AND (p_eta_minutes < 5 OR p_eta_minutes > 180) THEN
+    RAISE EXCEPTION 'Invalid ETA';
+  END IF;
+
+  -- Build subtotal from DB prices only (base + validated modifiers)
+  FOR v_item IN SELECT * FROM jsonb_array_elements(p_items)
+  LOOP
+    v_menu_item_id := (v_item->>'menu_item_id')::UUID;
+    v_qty := GREATEST(0, COALESCE((v_item->>'quantity')::INT, 0));
+    IF v_qty <= 0 THEN CONTINUE; END IF;
+
+    SELECT mi.price, mi.modifiers INTO v_base_price, v_mi_modifiers
+    FROM public.menu_items mi
+    JOIN public.menu_groups mg ON mg.id = mi.group_id
+    WHERE mi.id = v_menu_item_id
+      AND mg.restaurant_id = p_restaurant_id
+      AND COALESCE(mi.is_available, true) = true;
+
+    IF v_base_price IS NULL THEN
+      RAISE EXCEPTION 'Invalid menu item: %', v_menu_item_id;
+    END IF;
+
+    v_modifiers_extra := 0;
+    v_validated_selected := '[]'::jsonb;
+    v_modifiers_json := v_item->'modifiers';
+
+    IF v_modifiers_json IS NOT NULL AND v_modifiers_json != 'null'::jsonb THEN
+      v_selected := v_modifiers_json->'selected';
+      IF jsonb_typeof(v_selected) = 'array' AND jsonb_array_length(v_selected) > 0 THEN
+        IF v_mi_modifiers IS NULL OR v_mi_modifiers = 'null'::jsonb THEN
+          RAISE EXCEPTION 'Menu item % does not support modifiers', v_menu_item_id;
+        END IF;
+        FOR v_opt IN SELECT * FROM jsonb_array_elements(v_selected)
+        LOOP
+          v_opt_price := NULL;
+          SELECT (o->>'price')::DECIMAL INTO v_opt_price
+          FROM jsonb_array_elements(v_mi_modifiers->'groups') AS g,
+               jsonb_array_elements(g->'options') AS o
+          WHERE (g->>'id') = (v_opt->>'groupId')
+            AND (o->>'id') = (v_opt->>'optionId')
+          LIMIT 1;
+          IF v_opt_price IS NULL THEN
+            RAISE EXCEPTION 'Invalid modifier option for menu item %', v_menu_item_id;
+          END IF;
+          IF v_opt_price != COALESCE((v_opt->>'price')::DECIMAL, -999) THEN
+            RAISE EXCEPTION 'Modifier price mismatch for menu item %', v_menu_item_id;
+          END IF;
+          v_modifiers_extra := v_modifiers_extra + v_opt_price;
+        END LOOP;
+      END IF;
+    END IF;
+
+    v_item_price := v_base_price + v_modifiers_extra;
+    v_subtotal := v_subtotal + (v_item_price * v_qty);
+  END LOOP;
+
+  IF v_subtotal <= 0 THEN
+    RAISE EXCEPTION 'Cart is empty or invalid';
+  END IF;
+
+  IF p_promo_discount < 0 OR p_promo_discount > v_subtotal THEN
+    RAISE EXCEPTION 'Invalid promo discount';
+  END IF;
+
+  v_total := v_subtotal + p_delivery_fee - p_promo_discount;
+  IF v_total < 0 THEN v_total := 0; END IF;
+
+  INSERT INTO public.orders (
+    customer_id, restaurant_id, status, delivery_address, delivery_notes,
+    total, delivery_fee, eta_minutes
+  )
+  VALUES (
+    v_customer_id, p_restaurant_id, 'CREATED', p_delivery_address, NULLIF(TRIM(COALESCE(p_delivery_notes, '')), ''),
+    v_total, p_delivery_fee, p_eta_minutes
+  )
+  RETURNING id INTO v_order_id;
+
+  -- Insert order_items with validated prices and modifiers snapshot
+  FOR v_item IN SELECT * FROM jsonb_array_elements(p_items)
+  LOOP
+    v_menu_item_id := (v_item->>'menu_item_id')::UUID;
+    v_qty := GREATEST(0, COALESCE((v_item->>'quantity')::INT, 0));
+    IF v_qty <= 0 THEN CONTINUE; END IF;
+
+    SELECT mi.price, mi.modifiers INTO v_base_price, v_mi_modifiers
+    FROM public.menu_items mi
+    JOIN public.menu_groups mg ON mg.id = mi.group_id
+    WHERE mi.id = v_menu_item_id AND mg.restaurant_id = p_restaurant_id;
+
+    IF v_base_price IS NULL THEN CONTINUE; END IF;
+
+    v_modifiers_extra := 0;
+    v_validated_selected := NULL;
+    v_modifiers_json := v_item->'modifiers';
+
+    IF v_modifiers_json IS NOT NULL AND v_modifiers_json != 'null'::jsonb THEN
+      v_selected := v_modifiers_json->'selected';
+      IF jsonb_typeof(v_selected) = 'array' AND jsonb_array_length(v_selected) > 0 AND v_mi_modifiers IS NOT NULL THEN
+        v_validated_selected := jsonb_build_object('selected', v_selected);
+        FOR v_opt IN SELECT * FROM jsonb_array_elements(v_selected)
+        LOOP
+          v_opt_price := NULL;
+          SELECT (o->>'price')::DECIMAL INTO v_opt_price
+          FROM jsonb_array_elements(v_mi_modifiers->'groups') AS g,
+               jsonb_array_elements(g->'options') AS o
+          WHERE (g->>'id') = (v_opt->>'groupId')
+            AND (o->>'id') = (v_opt->>'optionId')
+          LIMIT 1;
+          IF v_opt_price IS NOT NULL THEN
+            v_modifiers_extra := v_modifiers_extra + v_opt_price;
+          END IF;
+        END LOOP;
+      END IF;
+    END IF;
+
+    v_item_price := v_base_price + v_modifiers_extra;
+    INSERT INTO public.order_items (order_id, menu_item_id, quantity, price_snapshot, modifiers)
+    VALUES (v_order_id, v_menu_item_id, v_qty, v_item_price, v_validated_selected);
+  END LOOP;
+
+  RETURN v_order_id;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.create_order_from_cart(UUID, TEXT, TEXT, DECIMAL, INT, DECIMAL, JSONB) FROM anon;
+GRANT EXECUTE ON FUNCTION public.create_order_from_cart(UUID, TEXT, TEXT, DECIMAL, INT, DECIMAL, JSONB) TO authenticated;

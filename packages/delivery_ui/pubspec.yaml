@@ -1,0 +1,14 @@
+name: delivery_ui
+description: Shared design system and theme for Delivery platform (Israel 2026)
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.0.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  google_fonts: ^6.2.1
+  delivery_common:
+    path: ../delivery_common

@@ -1,0 +1,52 @@
+# Delivery Platform – Cursor Rules
+
+## Language and stack
+- Use **Dart / Flutter** only for all app code. No TypeScript or React.
+- Backend: **Supabase** (PostgreSQL, Auth, Realtime, Edge Functions). Do not write raw SQL from the Flutter client without RLS; all data access goes through Supabase client with RLS policies enforced.
+- Payments: Handle only via **Supabase Edge Functions** or backend; never store card data or perform payment logic in the Flutter app (PCI-DSS).
+
+## Project structure
+- **apps/** – Four separate Flutter apps: `customer_app`, `partner_app`, `courier_app`, `admin_app`.
+- **packages/delivery_common** – Shared package: Supabase client init, models (Profile, Restaurant, Order, etc.), auth helpers. All apps depend on this package.
+- **packages/delivery_ui** – Shared design system: AppTheme (Heebo/Assistant, semantic colors, Dark Mode), EmptyState, ErrorRetryState. All apps use this for theme and shared widgets.
+- **supabase/migrations/** – SQL migrations for schema and RLS. Do not edit applied migrations; add new ones for changes.
+
+## Code style
+- Prefer **Riverpod** (or BLoC for complex features); target **Riverpod 3.x** for new code when upgrading (currently 2.x). Keep clear separation between business logic and UI.
+- Use **go_router** for navigation. Use **Material 3** and shared theme from **delivery_ui** (Heebo/Assistant fonts, semantic colors, Dark Mode).
+- Prefer functions and small widgets over large classes. Use `ConsumerWidget` or `ConsumerStatefulWidget` when reading ref.
+
+## Architecture
+- **Clean Architecture**: Separate Domain (entities, use cases), Data (repositories, data sources), and Presentation (screens, widgets). Adopt gradually; new complex features must be structured in these layers.
+- **RTL First**: New widgets must support directional layout for Hebrew. Use `Directionality`, `AlignmentDirectional`, `EdgeInsetsDirectional` only (no absolute Left/Right for horizontal spacing). See docs/UI_RTL.md. Directional icons (e.g. back arrow) mirror in RTL; symmetric/media icons do not.
+
+## Safety and performance
+- **Safety**: Avoid `dynamic`/`any` unless explicitly required. Handle errors on critical paths with `Either` (e.g. from `fpdart`) or document the alternative. Every function that handles payment or financial data must have **Dartdoc**.
+- **Performance**: Run heavy work (large menu JSON parsing, financial calculations) in **`Isolate.run`** to avoid UI jank and keep 60/120 FPS.
+
+## Network and realtime
+- Use **Dio** with Interceptors for Auth and **Retry with Exponential Backoff** (critical for couriers in weak connectivity).
+- Realtime: hybrid strategy – Supabase Realtime (or WebSocket) for active tracking; FCM for background push notifications.
+
+## Israeli market and UI (Israel 2026)
+- **Design system:** Use `delivery_ui` for theme (Heebo headings, Assistant body, semantic colors). Minimum touch targets 48×48 dp; add `semanticLabel` (Hebrew) to all interactive icons/buttons for accessibility (TI 5568 / WCAG 2.1 AA).
+- Payments only via Edge Functions or backend. Prepare for **Hyp** flow: Sign Request → Redirect to Hosted Page → Success Redirect → Backend Verification. All payment and invoice logic must run server-side; never handle card data or sensitive financial data in the Flutter client (ITA, PCI-DSS).
+- Modifiers: store menu customizations in **JSONB** (flexible structure); keep core price/name in columns, not dozens of junction tables.
+- Courier location: background tracking requires Foreground Service (Android), proper iOS location usage descriptions; use distance filtering and adaptive accuracy for battery. No payment logic in the courier client.
+
+## Security
+- Never bypass RLS. All Supabase reads/writes from the app run under the signed-in user; RLS policies must enforce access (customer sees own orders, partner sees own restaurant, courier sees assigned orders, admin sees all).
+- Do not hardcode Supabase URL or anon key in source; use `String.fromEnvironment` or a config file that is not committed.
+
+## Order state machine (per document)
+Order status flow: CREATED → CONFIRMED | REJECTED; CONFIRMED → PREPARING → READY_FOR_PICKUP → OUT_FOR_DELIVERY → DELIVERED. Do not skip or reorder these states in the schema or app logic.
+
+## Database schema (reference)
+- profiles (id, full_name, avatar_url, role)
+- restaurants (id, name, lat, lng, address, is_open, partner_id, prep_speed_minutes, delivery_radius_km)
+- menu_groups (id, restaurant_id, name, sort_order)
+- menu_items (id, group_id, name, price, description, image_url, modifiers JSONB, prep_time_minutes, category)
+- orders (id, customer_id, restaurant_id, courier_id, status, delivery_address, delivery_notes, total, delivery_fee, eta_minutes, payment_status, invoice_ref, created_at, updated_at)
+- order_items (id, order_id, menu_item_id, quantity, price_snapshot, modifiers JSONB)
+- courier_locations (id, courier_id, order_id, lat, lng, updated_at)
+- disputes (id, order_id, raised_by, type, description, attachments_urls JSONB, status, created_at, resolved_at, resolved_by)

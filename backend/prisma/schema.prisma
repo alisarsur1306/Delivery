@@ -1,0 +1,92 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String?
+  role      String   @default("CONSUMER")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  merchant  Merchant?
+  ordersAsConsumer Order[]     @relation("OrderConsumer")
+  deliveries Delivery[]
+}
+
+model Merchant {
+  id        String   @id @default(cuid())
+  name      String
+  address   String?
+  logoUrl   String?
+  isOpen    Boolean  @default(false)
+  userId    String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  products Product[]
+  orders   Order[]
+}
+
+model Product {
+  id         String   @id @default(cuid())
+  name       String
+  price      Float
+  imageUrl   String?
+  category   String?
+  merchantId String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  merchant    Merchant    @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  orderItems  OrderItem[]
+}
+
+model Order {
+  id              String   @id @default(cuid())
+  status          String   @default("NEW")
+  deliveryAddress String
+  deliveryNotes   String?
+  totalAmount     Float
+  consumerId      String
+  merchantId      String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  consumer   User       @relation("OrderConsumer", fields: [consumerId], references: [id], onDelete: Cascade)
+  merchant   Merchant   @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  items      OrderItem[]
+  delivery   Delivery?
+}
+
+model OrderItem {
+  id        String   @id @default(cuid())
+  quantity  Int
+  price     Float
+  orderId   String
+  productId String
+  createdAt DateTime @default(now())
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model Delivery {
+  id        String   @id @default(cuid())
+  status    String   @default("ASSIGNED")
+  orderId   String   @unique
+  courierId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  courier User   @relation(fields: [courierId], references: [id], onDelete: Cascade)
+}

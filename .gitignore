@@ -1,0 +1,77 @@
+# Environment variables
+.env
+.env.local
+.env.*.local
+*.env
+.envrc
+
+# Secrets and credentials
+**/credentials.json
+**/service-account*.json
+**/*-key.json
+**/*.pem
+**/*.key
+
+# Backend
+backend/.env
+backend/.env.local
+backend/node_modules/
+backend/dist/
+backend/build/
+backend/logs/
+backend/coverage/
+backend/*.log
+
+# Flutter
+**/build/
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.packages
+**/.pub-cache/
+**/.pub/
+**/pubspec.lock
+
+# Flutter environment
+**/*.env
+**/ios/Flutter/flutter_export_environment.sh
+**/ios/Flutter/Generated.xcconfig
+**/android/local.properties
+
+# IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Supabase
+supabase/.branches
+supabase/.temp
+supabase/functions/.build
+
+# Testing
+**/coverage/
+**/.nyc_output/
+**/*.test.js.snap
+
+# Dependencies
+node_modules/
+vendor/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+.cache/

@@ -1,0 +1,15 @@
+name: delivery_common
+description: Shared models and Supabase client for Delivery platform
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.0.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  supabase_flutter: ^2.3.0
+  dio: ^5.4.0
+  dio_smart_retry: ^6.0.0
+  fpdart: ^1.1.0
