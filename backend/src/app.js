@@ -13,13 +13,18 @@ const app = express();
 // Trust proxy (e.g. Render, Nginx) so X-Forwarded-For is used for rate limiting and IP
 app.set('trust proxy', 1);
 
-// Configure Express CORS - restrict to allowed origins only
+// Configure Express CORS - allowed list + any http://localhost:* for Flutter web dev
 const allowedOrigins = process.env.ALLOWED_ORIGINS
   ? process.env.ALLOWED_ORIGINS.split(',').map(origin => origin.trim())
   : ['http://localhost:3000', 'http://localhost:5000'];
+const localhostOrigin = /^https?:\/\/localhost(:\d+)?$/;
 
 app.use(cors({
-  origin: allowedOrigins,
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.includes(origin) || localhostOrigin.test(origin)) return callback(null, true);
+    callback(new Error('Not allowed by CORS'));
+  },
   credentials: true
 }));
 app.use(express.json());
