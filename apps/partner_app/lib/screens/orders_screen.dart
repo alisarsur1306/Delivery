@@ -5,9 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:delivery_common/delivery_common.dart';
 import 'package:delivery_ui/delivery_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../thermal_printer_service.dart';
 
 final _t = globalTranslationService;
+
+const _keyAutoPrint = 'partner_auto_print';
 
 /// Consolidated restaurant data: id, name, prep_speed_minutes (single query).
 final partnerRestaurantProvider = FutureProvider.autoDispose<
@@ -56,6 +59,50 @@ final partnerOrdersProvider = FutureProvider.autoDispose((ref) async {
 
 /// Prep time options when partner approves: 5–35 min in 5-min increments.
 const _prepTimeOptions = [5, 10, 15, 20, 25, 30, 35];
+
+/// Returns the translated snackbar message for a [PrintFailure].
+String _printFailureMessage(PrintFailureType type) {
+  switch (type) {
+    case PrintFailureType.connectionRefused:
+      return _t.tr('partner.printErrorConnection');
+    case PrintFailureType.timeout:
+      return _t.tr('partner.printErrorTimeout');
+    case PrintFailureType.paperOut:
+      return _t.tr('partner.printErrorPaper');
+    case PrintFailureType.unknown:
+      return _t.tr('partner.printErrorUnknown');
+  }
+}
+
+/// Triggers [ThermalPrinterService.printOrderReceipt] and shows a specific
+/// error SnackBar when the print fails.  Returns true on success.
+Future<bool> _doPrint(
+  BuildContext context,
+  Order order,
+  String restaurantName,
+) async {
+  final result = await ThermalPrinterService.printOrderReceipt(
+    order,
+    restaurantName,
+  );
+  if (!context.mounted) return false;
+  switch (result) {
+    case PrintSuccess():
+      showCustomSnackBar(
+        context,
+        message: PartnerSettingsStrings.printed,
+        variant: SnackBarVariant.success,
+      );
+      return true;
+    case PrintFailure(:final type):
+      showCustomSnackBar(
+        context,
+        message: _printFailureMessage(type),
+        variant: SnackBarVariant.error,
+      );
+      return false;
+  }
+}
 
 void _showApproveWithPrepTimeDialog(
   BuildContext context,
@@ -135,7 +182,7 @@ void _showApproveWithPrepTimeDialog(
                             await DeliverySupabase.client
                                 .from('orders')
                                 .update({
-                                  'status': 'PREPARING',
+                                  'status': 'CONFIRMED',
                                   'prep_minutes': selected,
                                   'eta_minutes': newEta.clamp(5, 180),
                                 })
@@ -148,6 +195,14 @@ void _showApproveWithPrepTimeDialog(
                                 message: _t.tr('partner.orderApproved', args: {'minutes': '$selected'}),
                                 variant: SnackBarVariant.success,
                               );
+                            }
+                            // Task 2.5: auto-print when order is confirmed.
+                            final prefs = await SharedPreferences.getInstance();
+                            final autoPrint = prefs.getBool(_keyAutoPrint) ?? false;
+                            if (autoPrint && context.mounted) {
+                              final restaurantName =
+                                  restaurant.name ?? PartnerSettingsStrings.restaurant;
+                              await _doPrint(context, order, restaurantName);
                             }
                           } catch (e) {
                             if (ctx.mounted) {
@@ -399,85 +454,99 @@ class _KdsResponsiveBody extends ConsumerWidget {
             itemCount: orders.length,
             itemBuilder: (_, i) {
               final o = orders[i];
-              return Card(
-                margin: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 4),
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.all(8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            o.displayNumber,
-                            style: Theme.of(context).textTheme.labelSmall,
-                          ),
-                          const SizedBox(width: 6),
-                          // Task 3.2: elapsed-time indicator
-                          _ElapsedTimeChip(createdAt: o.createdAt),
-                          const Spacer(),
-                          StatusChip(status: o.status),
-                        ],
-                      ),
-                      if ((o.customerName ?? '').isNotEmpty)
-                        Text(
-                          o.customerName!,
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                      Text(
-                        o.deliveryAddress,
-                        style: Theme.of(context).textTheme.bodySmall,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Row(
-                        children: [
-                          Icon(
-                            o.orderType == 'pickup' ? Icons.store : Icons.delivery_dining,
-                            size: 14,
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            o.orderType == 'pickup' ? _t.tr('partner.pickup') : _t.tr('partner.delivery'),
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                          const SizedBox(width: 8),
-                          Icon(
-                            o.paymentMethod == 'credit_card' ? Icons.credit_card : Icons.money,
-                            size: 14,
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            o.paymentMethod == 'credit_card' ? _t.tr('partner.creditCard') : _t.tr('partner.cash'),
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                      if (o.items != null)
-                        ...o.items!.map((i) {
-                          final mods = formatOrderItemModifiersForDisplay(
-                            i.modifiers,
-                          );
-                          return Text(
-                            '${i.quantity}x ${i.menuItem?.name ?? ''}${mods.isNotEmpty ? ' ($mods)' : ''}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          );
-                        }),
-                      const SizedBox(height: 6),
-                      _kdsActionButtons(context, ref, o),
-                    ],
-                  ),
-                ),
-              );
+              // Task 2.6: wrap CREATED orders in a Dismissible for swipe-to-confirm.
+              final card = _buildOrderCard(context, ref, o);
+              if (o.status == 'CREATED') {
+                return _SwipeToConfirmCard(
+                  key: ValueKey('swipe_${o.id}'),
+                  order: o,
+                  ref: ref,
+                  child: card,
+                );
+              }
+              return card;
             },
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildOrderCard(BuildContext context, WidgetRef ref, Order o) {
+    return Card(
+      margin: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 4),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.all(8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Text(
+                  o.displayNumber,
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+                const SizedBox(width: 6),
+                // Task 3.2: elapsed-time indicator
+                _ElapsedTimeChip(createdAt: o.createdAt),
+                const Spacer(),
+                StatusChip(status: o.status),
+              ],
+            ),
+            if ((o.customerName ?? '').isNotEmpty)
+              Text(
+                o.customerName!,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            Text(
+              o.deliveryAddress,
+              style: Theme.of(context).textTheme.bodySmall,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Row(
+              children: [
+                Icon(
+                  o.orderType == 'pickup' ? Icons.store : Icons.delivery_dining,
+                  size: 14,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  o.orderType == 'pickup' ? _t.tr('partner.pickup') : _t.tr('partner.delivery'),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  o.paymentMethod == 'credit_card' ? Icons.credit_card : Icons.money,
+                  size: 14,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  o.paymentMethod == 'credit_card' ? _t.tr('partner.creditCard') : _t.tr('partner.cash'),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+            if (o.items != null)
+              ...o.items!.map((i) {
+                final mods = formatOrderItemModifiersForDisplay(
+                  i.modifiers,
+                );
+                return Text(
+                  '${i.quantity}x ${i.menuItem?.name ?? ''}${mods.isNotEmpty ? ' ($mods)' : ''}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                );
+              }),
+            const SizedBox(height: 6),
+            _kdsActionButtons(context, ref, o),
+          ],
+        ),
+      ),
     );
   }
 
@@ -493,21 +562,7 @@ class _KdsResponsiveBody extends ConsumerWidget {
           child: IconButton(
             icon: const Icon(Icons.print),
             tooltip: _t.tr('partner.printReceipt'),
-            onPressed: () async {
-              final ok = await ThermalPrinterService.printOrderReceipt(
-                o,
-                restaurantName,
-              );
-              if (context.mounted) {
-                showCustomSnackBar(
-                  context,
-                  message: ok
-                      ? PartnerSettingsStrings.printed
-                      : PartnerSettingsStrings.printFailed,
-                  variant: ok ? SnackBarVariant.success : SnackBarVariant.error,
-                );
-              }
-            },
+            onPressed: () => _doPrint(context, o, restaurantName),
           ),
         ),
         if (o.status == 'CREATED') ...[
@@ -582,6 +637,108 @@ class _KdsResponsiveBody extends ConsumerWidget {
             child: Text(_t.tr('partner.customerPickedUpBtn')),
           ),
       ],
+    );
+  }
+}
+
+/// Task 2.6: Wraps a CREATED-status order card with a [Dismissible] that
+/// confirms the order (CREATED → CONFIRMED) and shows an undo SnackBar.
+class _SwipeToConfirmCard extends ConsumerWidget {
+  const _SwipeToConfirmCard({
+    super.key,
+    required this.order,
+    required this.ref,
+    required this.child,
+  });
+
+  final Order order;
+  final WidgetRef ref;
+  final Widget child;
+
+  Future<void> _confirmOrder(BuildContext context) async {
+    try {
+      await DeliverySupabase.client
+          .from('orders')
+          .update({'status': 'CONFIRMED'})
+          .eq('id', order.id);
+      ref.invalidate(partnerOrdersProvider);
+
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(_t.tr('partner.orderConfirmed')),
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(
+            label: _t.tr('partner.undoConfirm'),
+            onPressed: () async {
+              await DeliverySupabase.client
+                  .from('orders')
+                  .update({'status': 'CREATED'})
+                  .eq('id', order.id);
+              ref.invalidate(partnerOrdersProvider);
+            },
+          ),
+        ),
+      );
+
+      // Task 2.5: auto-print when order is confirmed via swipe.
+      final prefs = await SharedPreferences.getInstance();
+      final autoPrint = prefs.getBool(_keyAutoPrint) ?? false;
+      if (autoPrint && context.mounted) {
+        final restaurantName =
+            ref.read(partnerRestaurantNameProvider).value ??
+            PartnerSettingsStrings.restaurant;
+        await _doPrint(context, order, restaurantName);
+      }
+    } catch (e) {
+      debugPrint('_SwipeToConfirmCard _confirmOrder error: $e');
+      if (context.mounted) {
+        showCustomSnackBar(
+          context,
+          message: _t.tr('partner.approveError', args: {'error': '$e'}),
+          variant: SnackBarVariant.error,
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Dismissible(
+      key: ValueKey('dismissible_${order.id}'),
+      // endToStart = swipe from end (left in RTL, right in LTR) to start (right in RTL)
+      direction: DismissDirection.endToStart,
+      confirmDismiss: (_) async {
+        await _confirmOrder(context);
+        // Return false so the widget itself stays in the list — the provider
+        // refresh drives the UI update, avoiding a double-removal glitch.
+        return false;
+      },
+      background: Container(
+        alignment: AlignmentDirectional.centerEnd,
+        padding: const EdgeInsetsDirectional.only(end: 24),
+        decoration: BoxDecoration(
+          color: Colors.green.shade600,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.check_circle_outline, color: Colors.white, size: 24),
+            const SizedBox(width: 8),
+            Text(
+              _t.tr('partner.swipeToConfirm'),
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+              ),
+            ),
+          ],
+        ),
+      ),
+      child: child,
     );
   }
 }

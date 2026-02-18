@@ -9,7 +9,7 @@ final _t = globalTranslationService;
 final profilesProvider = FutureProvider.autoDispose((ref) async {
   final res = await DeliverySupabase.client
       .from('profiles')
-      .select('id, full_name, avatar_url, role, phone, referral_code, created_at')
+      .select('id, full_name, avatar_url, role, phone, referral_code, email, created_at')
       .order('created_at', ascending: false);
   return (res as List)
       .map((e) => Profile.fromJson(e as Map<String, dynamic>))
@@ -50,9 +50,11 @@ final filteredProfilesProvider = Provider.autoDispose<List<Profile>>((ref) {
           final name = (p.fullName ?? '').toLowerCase();
           final id = p.id.toLowerCase();
           final phone = (p.phone ?? '').toLowerCase();
+          final email = (p.email ?? '').toLowerCase();
           return name.contains(query) ||
               id.contains(query) ||
-              phone.contains(query);
+              phone.contains(query) ||
+              email.contains(query);
         }).toList();
       }
       return filtered;

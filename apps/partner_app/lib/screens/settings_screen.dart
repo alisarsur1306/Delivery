@@ -3,9 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:delivery_common/delivery_common.dart';
 import 'package:delivery_ui/delivery_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../thermal_printer_service.dart';
 
 final _t = globalTranslationService;
+
+const _keyAutoPrint = 'partner_auto_print';
 
 final myRestaurantProvider = FutureProvider.autoDispose((ref) async {
   final uid = currentUserId;
@@ -33,6 +36,28 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _loading = false;
+  bool _autoPrint = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAutoPrint();
+  }
+
+  Future<void> _loadAutoPrint() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) {
+      setState(() => _autoPrint = prefs.getBool(_keyAutoPrint) ?? false);
+    }
+  }
+
+  Future<void> _setAutoPrint(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyAutoPrint, value);
+    if (mounted) {
+      setState(() => _autoPrint = value);
+    }
+  }
 
   Future<void> _createRestaurant() async {
     final uid = currentUserId;
@@ -441,6 +466,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               // Task 3.6: printer tile shows configured IP (or "Not configured").
               _PrinterListTile(
                 onTap: () => _showPrinterDialog(context),
+              ),
+              const Divider(),
+              // Task 2.5: auto-print toggle.
+              SwitchListTile(
+                title: Text(_t.tr('partnerSettings.autoPrint')),
+                subtitle: Text(_t.tr('partnerSettings.autoPrintSubtitle')),
+                value: _autoPrint,
+                onChanged: _setAutoPrint,
               ),
               const Divider(),
               Padding(

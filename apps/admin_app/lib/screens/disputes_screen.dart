@@ -20,17 +20,17 @@ const _disputeTypes = <String?>[
 String _disputeTypeLabel(String? type) {
   switch (type) {
     case null:
-      return _t.tr('admin.disputeTypeAll');
+      return _t.tr('admin.disputes.filterAll');
     case 'quality':
-      return _t.tr('admin.disputeTypeQuality');
+      return _t.tr('admin.disputes.filterQuality');
     case 'delivery':
-      return _t.tr('admin.disputeTypeDelivery');
+      return _t.tr('admin.disputes.filterDelivery');
     case 'missing_item':
-      return _t.tr('admin.disputeTypeMissingItem');
+      return _t.tr('admin.disputes.filterMissingItem');
     case 'wrong_item':
-      return _t.tr('admin.disputeTypeWrongItem');
+      return _t.tr('admin.disputes.filterWrongItem');
     case 'overcharge':
-      return _t.tr('admin.disputeTypeOvercharge');
+      return _t.tr('admin.disputes.filterOvercharge');
     default:
       return type;
   }

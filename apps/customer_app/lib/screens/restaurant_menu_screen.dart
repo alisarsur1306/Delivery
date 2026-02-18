@@ -289,6 +289,7 @@ Widget _buildMenuItem(
 
   return Semantics(
     label: semanticLabel,
+    explicitChildNodes: true,
     child: Padding(
     padding: const EdgeInsetsDirectional.fromSTEB(
       DesignTokens.spacingLg,

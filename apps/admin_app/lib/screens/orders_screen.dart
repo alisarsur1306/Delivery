@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
@@ -27,7 +28,7 @@ final adminRestaurantsListProvider = FutureProvider.autoDispose<List<Map<String,
 final adminCouriersProvider = FutureProvider.autoDispose((ref) async {
   final res = await DeliverySupabase.client
       .from('profiles')
-      .select('id, full_name, is_online')
+      .select('id, full_name, is_online, last_lat, last_lng')
       .eq('role', 'courier')
       .order('full_name');
   final list = (res as List).cast<Map<String, dynamic>>();
@@ -43,6 +44,28 @@ final adminCouriersProvider = FutureProvider.autoDispose((ref) async {
 
 const _ordersPageSize = 50;
 
+/// Calculates the great-circle distance in kilometres between two coordinates
+/// using the Haversine formula.
+double _haversineDistance(
+  double lat1,
+  double lng1,
+  double lat2,
+  double lng2,
+) {
+  const earthRadiusKm = 6371.0;
+  final dLat = _toRad(lat2 - lat1);
+  final dLng = _toRad(lng2 - lng1);
+  final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+      math.cos(_toRad(lat1)) *
+          math.cos(_toRad(lat2)) *
+          math.sin(dLng / 2) *
+          math.sin(dLng / 2);
+  final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+  return earthRadiusKm * c;
+}
+
+double _toRad(double deg) => deg * math.pi / 180.0;
+
 /// Builds and executes an orders query with the given filters and page range.
 Future<List<Order>> _fetchOrdersPage({
   required String? statusFilter,
@@ -57,7 +80,7 @@ Future<List<Order>> _fetchOrdersPage({
 }) async {
   var query = DeliverySupabase.client
       .from('orders')
-      .select('*, restaurants(id, name), order_items(*, menu_items(name))');
+      .select('*, restaurants(id, name, lat, lng), order_items(*, menu_items(name))');
   if (statusFilter != null && statusFilter.isNotEmpty) {
     query = query.eq('status', statusFilter);
   }
@@ -123,12 +146,6 @@ class AdminOrdersScreen extends ConsumerStatefulWidget {
 class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
   StreamSubscription? _realtimeSub;
   final Set<String> _selectedOrderIds = {};
-
-  /// Accumulated orders across pages.
-  List<Order> _allOrders = [];
-  bool _hasMore = false;
-  bool _loadingMore = false;
-  int _currentOffset = 0;
 
   Future<void> _bulkAssignCourier(
     BuildContext context,
@@ -233,37 +250,6 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
         .listen((_) {
           ref.invalidate(adminOrdersProvider);
         });
-  }
-
-  /// Loads the next page of orders and appends them to [_allOrders].
-  Future<void> _loadMore() async {
-    if (_loadingMore || !_hasMore) return;
-    setState(() => _loadingMore = true);
-    final nextOffset = _currentOffset + _ordersPageSize;
-    try {
-      final page = await _fetchOrdersPage(
-        statusFilter: ref.read(adminOrdersFilterProvider),
-        typeFilter: ref.read(adminOrderTypeFilterProvider),
-        dateFrom: ref.read(adminOrdersDateFromProvider),
-        dateTo: ref.read(adminOrdersDateToProvider),
-        restaurantId: ref.read(adminOrdersRestaurantFilterProvider),
-        paymentMethod: ref.read(adminOrdersPaymentFilterProvider),
-        minTotal: ref.read(adminOrdersMinTotalProvider),
-        maxTotal: ref.read(adminOrdersMaxTotalProvider),
-        offset: nextOffset,
-      );
-      if (mounted) {
-        setState(() {
-          _allOrders = [..._allOrders, ...page];
-          _currentOffset = nextOffset;
-          _hasMore = page.length >= _ordersPageSize;
-          _loadingMore = false;
-        });
-      }
-    } catch (e) {
-      debugPrint('Error loading more orders: $e');
-      if (mounted) setState(() => _loadingMore = false);
-    }
   }
 
   Future<void> _showOrdersFilterSheet(BuildContext context, WidgetRef ref) async {
@@ -872,6 +858,8 @@ class _CourierSection extends StatelessWidget {
       );
       return;
     }
+    final restaurantLat = order.restaurant?.lat;
+    final restaurantLng = order.restaurant?.lng;
     showModalBottomSheet(
       context: context,
       builder: (ctx) => ListView.builder(
@@ -883,6 +871,24 @@ class _CourierSection extends StatelessWidget {
           final name =
               c['full_name'] as String? ?? courierId?.substring(0, 8) ?? '';
           final isOnline = c['is_online'] == true;
+          final courierLat = (c['last_lat'] as num?)?.toDouble();
+          final courierLng = (c['last_lng'] as num?)?.toDouble();
+          String? distanceLabel;
+          if (restaurantLat != null &&
+              restaurantLng != null &&
+              courierLat != null &&
+              courierLng != null) {
+            final km = _haversineDistance(
+              courierLat,
+              courierLng,
+              restaurantLat,
+              restaurantLng,
+            );
+            distanceLabel = _t.tr(
+              'admin.courierDistance',
+              args: {'distance': km.toStringAsFixed(1)},
+            );
+          }
           return ListTile(
             leading: Icon(
               Icons.circle,
@@ -891,7 +897,7 @@ class _CourierSection extends StatelessWidget {
             ),
             title: Text(name),
             subtitle: Text(
-              '${courierId?.substring(0, 8) ?? ''} · ${isOnline ? AdminStrings.online : AdminStrings.offline}',
+              '${courierId?.substring(0, 8) ?? ''} · ${isOnline ? AdminStrings.online : AdminStrings.offline}${distanceLabel != null ? ' · $distanceLabel' : ''}',
             ),
             onTap: () async {
               if (courierId == null) return;

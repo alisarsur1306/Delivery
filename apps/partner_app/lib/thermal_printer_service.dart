@@ -8,6 +8,30 @@ const _keyPrinterIp = 'thermal_printer_ip';
 const _keyPrinterPort = 'thermal_printer_port';
 const _defaultPort = 9100;
 
+/// Specific failure categories returned by [ThermalPrinterService.printOrderReceipt].
+enum PrintFailureType {
+  connectionRefused,
+  timeout,
+  paperOut,
+  unknown,
+}
+
+/// Result of a print operation.
+sealed class PrintResult {
+  const PrintResult();
+}
+
+/// The receipt was sent to the printer successfully.
+final class PrintSuccess extends PrintResult {
+  const PrintSuccess();
+}
+
+/// The print operation failed with a specific reason.
+final class PrintFailure extends PrintResult {
+  const PrintFailure(this.type);
+  final PrintFailureType type;
+}
+
 class ThermalPrinterService {
   static Future<String?> getPrinterAddress() async {
     final prefs = await SharedPreferences.getInstance();
@@ -60,12 +84,16 @@ class ThermalPrinterService {
     }
   }
 
-  static Future<bool> printOrderReceipt(
+  /// Prints a receipt for [order] and returns a [PrintResult] describing success
+  /// or the specific failure type (connection refused, timeout, paper out, unknown).
+  static Future<PrintResult> printOrderReceipt(
     Order order,
     String restaurantName,
   ) async {
     final address = await getPrinterAddress();
-    if (address == null) return false;
+    if (address == null) {
+      return const PrintFailure(PrintFailureType.connectionRefused);
+    }
     final parts = address.split(':');
     final ip = parts[0];
     final port = parts.length > 1
@@ -77,18 +105,51 @@ class ThermalPrinterService {
       ticket = await _buildReceipt(order, restaurantName);
     } catch (e) {
       debugPrint('ThermalPrinterService _buildReceipt error: $e');
-      return false;
+      return const PrintFailure(PrintFailureType.unknown);
     }
+
     final printer = PrinterNetworkManager(ip, port: port);
     try {
-      final result = await printer.connect();
-      if (result != PosPrintResult.success) return false;
+      final connectResult = await printer.connect().timeout(
+        const Duration(seconds: 5),
+        onTimeout: () => PosPrintResult.timeout,
+      );
+      if (connectResult == PosPrintResult.timeout) {
+        debugPrint('ThermalPrinterService: connection timed out');
+        return const PrintFailure(PrintFailureType.timeout);
+      }
+      if (connectResult != PosPrintResult.success) {
+        debugPrint('ThermalPrinterService: connection refused ($connectResult)');
+        return const PrintFailure(PrintFailureType.connectionRefused);
+      }
       final printResult = await printer.printTicket(ticket);
       await printer.disconnect();
-      return printResult == PosPrintResult.success;
+      if (printResult == PosPrintResult.success) {
+        return const PrintSuccess();
+      }
+      // Map known PosPrintResult values to failure types.
+      if (printResult == PosPrintResult.timeout) {
+        return const PrintFailure(PrintFailureType.timeout);
+      }
+      // PosPrintResult.paperEmpty is the paper-out sentinel when available.
+      final resultStr = printResult.toString().toLowerCase();
+      if (resultStr.contains('paper') || resultStr.contains('empty')) {
+        return const PrintFailure(PrintFailureType.paperOut);
+      }
+      return const PrintFailure(PrintFailureType.unknown);
     } catch (e) {
       debugPrint('ThermalPrinterService print connect/print error: $e');
-      return false;
+      final msg = e.toString().toLowerCase();
+      if (msg.contains('timeout') || msg.contains('timed out')) {
+        return const PrintFailure(PrintFailureType.timeout);
+      }
+      if (msg.contains('refused') || msg.contains('connection')) {
+        return const PrintFailure(PrintFailureType.connectionRefused);
+      }
+      if (msg.contains('paper') || msg.contains('empty')) {
+        return const PrintFailure(PrintFailureType.paperOut);
+      }
+      return const PrintFailure(PrintFailureType.unknown);
     }
   }
 

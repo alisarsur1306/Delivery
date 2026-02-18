@@ -43,8 +43,9 @@ class Profile {
   final String role;
   final String? phone;
   final String? referralCode;
+  final String? email;
   Profile(
-      {required this.id, this.fullName, this.avatarUrl, required this.role, this.phone, this.referralCode});
+      {required this.id, this.fullName, this.avatarUrl, required this.role, this.phone, this.referralCode, this.email});
   factory Profile.fromJson(Map<String, dynamic> j) => Profile(
         id: _str(j, 'id') ?? '',
         fullName: _str(j, 'full_name'),
@@ -52,9 +53,10 @@ class Profile {
         role: _str(j, 'role') ?? 'customer',
         phone: _str(j, 'phone'),
         referralCode: _str(j, 'referral_code'),
+        email: _str(j, 'email'),
       );
   Map<String, dynamic> toJson() =>
-      {'id': id, 'full_name': fullName, 'avatar_url': avatarUrl, 'role': role, 'phone': phone, 'referral_code': referralCode};
+      {'id': id, 'full_name': fullName, 'avatar_url': avatarUrl, 'role': role, 'phone': phone, 'referral_code': referralCode, 'email': email};
 }
 
 class Restaurant {

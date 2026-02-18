@@ -5,6 +5,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:delivery_common/delivery_common.dart';
 import 'package:delivery_ui/delivery_ui.dart';
 import 'app_router.dart';
+import 'fcm_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -15,6 +16,7 @@ void main() async {
   );
   validateSupabaseConfig(url, anonKey);
   await DeliverySupabase.init(url: url, anonKey: anonKey);
+  await FcmService.init();
   await initTranslations();
   final dsn = const String.fromEnvironment('SENTRY_DSN', defaultValue: '');
   if (dsn.isNotEmpty) {

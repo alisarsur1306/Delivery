@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:delivery_common/delivery_common.dart';
 import 'package:delivery_ui/delivery_ui.dart';
 import 'screens/auth_screen.dart';
@@ -13,6 +14,7 @@ import 'screens/loyalty_screen.dart';
 import 'screens/accessibility_statement_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/rate_order_screen.dart';
+import 'screens/onboarding_screen.dart';
 
 final _t = globalTranslationService;
 
@@ -100,22 +102,48 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
     ),
-    redirect: (context, state) {
+    redirect: (context, state) async {
       final uid = currentUserId;
       final path = state.uri.path;
-      if (uid == null && path != '/auth') return '/auth';
-      if (uid != null && path == '/auth') return '/';
-      // Guard against empty path params (e.g. /order/ or /restaurant/)
+
+      // Unauthenticated users go to /auth (except when already there).
+      if (uid == null && path != '/auth') {
+        return '/auth';
+      }
+      if (uid != null && path == '/auth') {
+        return '/';
+      }
+
+      // Show onboarding on first launch (authenticated users only).
+      if (uid != null && path != '/onboarding') {
+        final prefs = await SharedPreferences.getInstance();
+        final done = prefs.getBool('onboarding_complete') ?? false;
+        if (!done) {
+          return '/onboarding';
+        }
+      }
+
+      // Guard against empty path params (e.g. /order/ or /restaurant/).
       final orderId = state.pathParameters['id'];
       final restId = state.pathParameters['restaurantId'];
-      if ((path.startsWith('/order/') || path.startsWith('/restaurant/')) && (orderId == null || orderId.isEmpty)) return '/';
-      if (path.startsWith('/cart/') && (restId == null || restId.isEmpty)) return '/';
+      if ((path.startsWith('/order/') || path.startsWith('/restaurant/')) &&
+          (orderId == null || orderId.isEmpty)) {
+        return '/';
+      }
+      if (path.startsWith('/cart/') && (restId == null || restId.isEmpty)) {
+        return '/';
+      }
       return null;
     },
     routes: [
       GoRoute(
         path: '/auth',
         pageBuilder: (context, state) => _fadePage(const AuthScreen(), state),
+      ),
+      GoRoute(
+        path: '/onboarding',
+        pageBuilder: (context, state) =>
+            _fadePage(const OnboardingScreen(), state),
       ),
       // Top-level routes (outside shell, no bottom nav)
       GoRoute(

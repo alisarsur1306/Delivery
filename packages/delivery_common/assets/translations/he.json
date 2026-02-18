@@ -81,7 +81,16 @@
     "undo": "בטל",
     "unsavedChanges": "שינויים לא שמורים",
     "unsavedChangesMessage": "יש שינויים שלא נשמרו. לצאת בכל זאת?",
-    "discardChanges": "צא ללא שמירה"
+    "discardChanges": "צא ללא שמירה",
+    "printErrorConnection": "חיבור למדפסת נכשל",
+    "printErrorTimeout": "זמן חיבור למדפסת פג",
+    "printErrorPaper": "אין נייר במדפסת",
+    "printErrorUnknown": "שגיאה בהדפסה",
+    "swipeToConfirm": "אשר",
+    "orderConfirmed": "ההזמנה אושרה",
+    "undoConfirm": "בטל",
+    "newOrderNotification": "הזמנה חדשה!",
+    "notificationPermissionDenied": "הרשאת התראות נדחתה"
   },
   "courier": {
     "availableDeliveries": "משלוחים פנויים",
@@ -265,7 +274,15 @@
     "disputeTypeWrongItem": "פריט שגוי",
     "disputeTypeOvercharge": "חיוב יתר",
     "loadMore": "טען עוד",
-    "courierDistance": "{distance} ק״מ"
+    "courierDistance": "{distance} ק״מ",
+    "disputes": {
+      "filterAll": "הכל",
+      "filterQuality": "איכות",
+      "filterDelivery": "משלוח",
+      "filterMissingItem": "פריט חסר",
+      "filterWrongItem": "פריט שגוי",
+      "filterOvercharge": "חיוב יתר"
+    }
   },
   "partnerSettings": {
     "thermalPrinter": "מדפסת תרמית",
@@ -318,7 +335,8 @@
     "printerConnectionRefused": "החיבור למדפסת סורב — בדוק שהמדפסת מופעלת ומחוברת לרשת",
     "printerTimeout": "פסק הזמן המתנה למדפסת — בדוק את החיבור",
     "printerUnknownError": "שגיאה לא ידועה בהדפסה — נסה שוב",
-    "autoPrint": "הדפסה אוטומטית בקבלת הזמנה"
+    "autoPrint": "הדפסה אוטומטית",
+    "autoPrintSubtitle": "הדפס קבלה אוטומטית באישור הזמנה"
   },
   "cart": {
     "invalidCode": "קוד לא תקין",
@@ -485,7 +503,8 @@
       "totalPayment": "סה\"כ לתשלום",
       "estimatedArrival": "הגעה משוערת: {minutes} דקות",
       "orderNow": "הזמן עכשיו",
-      "networkError": "בדוק את החיבור לאינטרנט ונסה שנית"
+      "networkError": "בדוק את החיבור לאינטרנט ונסה שנית",
+      "minOrderWarning": "מינימום הזמנה {amount}"
     },
     "orderTrack": {
       "title": "סטטוס הזמנה",
@@ -562,7 +581,14 @@
       "referralSuccess": "קוד ההפניה נרשם בהצלחה",
       "referralInvalid": "קוד לא תקין או כבר נרשמת",
       "referralError": "שגיאה ברישום קוד",
-      "copied": "הועתק: {code}"
+      "copied": "הועתק: {code}",
+      "redeemTitle": "מימוש נקודות",
+      "redeemSubtitle": "המר נקודות לקופון הנחה",
+      "redeemTierLabel": "{points} נקודות = {amount} הנחה",
+      "redeemNeedMore": "חסרות עוד {missing} נקודות",
+      "redeemButton": "ממש",
+      "redeemSuccess": "קוד הנחה {code} נוצר — שווה {amount}!",
+      "redeemError": "שגיאה במימוש הנקודות"
     },
     "profile": {
       "title": "הפרופיל שלי",
@@ -592,7 +618,10 @@
       "defaultAddress": "כתובת ברירת מחדל",
       "setDefault": "הגדר כברירת מחדל",
       "isDefault": "ברירת מחדל",
-      "edit": "ערוך"
+      "edit": "ערוך",
+      "sectionAccount": "חשבון",
+      "sectionPreferences": "העדפות",
+      "sectionSupport": "תמיכה"
     },
     "rating": {
       "title": "דירוג הזמנה",

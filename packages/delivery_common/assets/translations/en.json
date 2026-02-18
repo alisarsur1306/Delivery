@@ -77,7 +77,16 @@
     "undo": "Undo",
     "unsavedChanges": "Unsaved Changes",
     "unsavedChangesMessage": "You have unsaved changes. Exit anyway?",
-    "discardChanges": "Discard"
+    "discardChanges": "Discard",
+    "printErrorConnection": "Printer connection failed",
+    "printErrorTimeout": "Printer connection timed out",
+    "printErrorPaper": "Printer out of paper",
+    "printErrorUnknown": "Print error",
+    "swipeToConfirm": "Confirm",
+    "orderConfirmed": "Order confirmed",
+    "undoConfirm": "Undo",
+    "newOrderNotification": "New order!",
+    "notificationPermissionDenied": "Notification permission denied"
   },
   "courier": {
     "availableDeliveries": "Available Deliveries",
@@ -210,7 +219,15 @@
     "disputeTypeWrongItem": "Wrong item",
     "disputeTypeOvercharge": "Overcharge",
     "loadMore": "Load more",
-    "courierDistance": "{distance} km"
+    "courierDistance": "{distance} km",
+    "disputes": {
+      "filterAll": "All",
+      "filterQuality": "Quality",
+      "filterDelivery": "Delivery",
+      "filterMissingItem": "Missing item",
+      "filterWrongItem": "Wrong item",
+      "filterOvercharge": "Overcharge"
+    }
   },
   "partnerSettings": {
     "thermalPrinter": "Thermal Printer",
@@ -263,7 +280,8 @@
     "printerConnectionRefused": "Printer connection refused — check that the printer is on and connected to the network",
     "printerTimeout": "Printer connection timed out — check the connection",
     "printerUnknownError": "Unknown print error — try again",
-    "autoPrint": "Auto-print on order approval"
+    "autoPrint": "Auto Print",
+    "autoPrintSubtitle": "Auto-print receipt on order approval"
   },
   "cart": {
     "invalidCode": "Invalid code",
@@ -429,7 +447,8 @@
       "totalPayment": "Total",
       "estimatedArrival": "Estimated arrival: {minutes} minutes",
       "orderNow": "Order Now",
-      "networkError": "Check your internet connection and try again"
+      "networkError": "Check your internet connection and try again",
+      "minOrderWarning": "Minimum order {amount}"
     },
     "orderTrack": {
       "title": "Order Status",
@@ -506,7 +525,14 @@
       "referralSuccess": "Referral code registered successfully",
       "referralInvalid": "Invalid code or already registered",
       "referralError": "Error registering code",
-      "copied": "Copied: {code}"
+      "copied": "Copied: {code}",
+      "redeemTitle": "Redeem Points",
+      "redeemSubtitle": "Convert points into a discount coupon",
+      "redeemTierLabel": "{points} points = {amount} discount",
+      "redeemNeedMore": "Need {missing} more points",
+      "redeemButton": "Redeem",
+      "redeemSuccess": "Discount code {code} created — worth {amount}!",
+      "redeemError": "Error redeeming points"
     },
     "profile": {
       "title": "My Profile",
@@ -536,7 +562,10 @@
       "defaultAddress": "Default address",
       "setDefault": "Set as default",
       "isDefault": "Default",
-      "edit": "Edit"
+      "edit": "Edit",
+      "sectionAccount": "Account",
+      "sectionPreferences": "Preferences",
+      "sectionSupport": "Support"
     },
     "rating": {
       "title": "Rate Order",

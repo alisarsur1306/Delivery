@@ -77,7 +77,16 @@
     "undo": "تراجع",
     "unsavedChanges": "تغييرات غير محفوظة",
     "unsavedChangesMessage": "لديك تغييرات غير محفوظة. هل تريد الخروج على أي حال؟",
-    "discardChanges": "تجاهل"
+    "discardChanges": "تجاهل",
+    "printErrorConnection": "فشل الاتصال بالطابعة",
+    "printErrorTimeout": "انتهت مهلة الاتصال بالطابعة",
+    "printErrorPaper": "نفد الورق من الطابعة",
+    "printErrorUnknown": "خطأ في الطباعة",
+    "swipeToConfirm": "تأكيد",
+    "orderConfirmed": "تم تأكيد الطلب",
+    "undoConfirm": "تراجع",
+    "newOrderNotification": "طلب جديد!",
+    "notificationPermissionDenied": "تم رفض إذن الإشعارات"
   },
   "courier": {
     "availableDeliveries": "توصيلات متاحة",
@@ -210,7 +219,15 @@
     "disputeTypeWrongItem": "عنصر خاطئ",
     "disputeTypeOvercharge": "زيادة في الرسوم",
     "loadMore": "تحميل المزيد",
-    "courierDistance": "{distance} كم"
+    "courierDistance": "{distance} كم",
+    "disputes": {
+      "filterAll": "الكل",
+      "filterQuality": "جودة",
+      "filterDelivery": "توصيل",
+      "filterMissingItem": "عنصر مفقود",
+      "filterWrongItem": "عنصر خاطئ",
+      "filterOvercharge": "زيادة في الرسوم"
+    }
   },
   "partnerSettings": {
     "thermalPrinter": "طابعة حرارية",
@@ -263,7 +280,8 @@
     "printerConnectionRefused": "رُفض الاتصال بالطابعة — تحقق من تشغيل الطابعة واتصالها بالشبكة",
     "printerTimeout": "انتهت مهلة الاتصال بالطابعة — تحقق من الاتصال",
     "printerUnknownError": "خطأ غير معروف في الطباعة — حاول مرة أخرى",
-    "autoPrint": "طباعة تلقائية عند قبول الطلب"
+    "autoPrint": "طباعة تلقائية",
+    "autoPrintSubtitle": "طباعة إيصال تلقائياً عند الموافقة على الطلب"
   },
   "cart": {
     "invalidCode": "رمز غير صالح",
@@ -429,7 +447,8 @@
       "totalPayment": "الإجمالي للدفع",
       "estimatedArrival": "الوصول المتوقع: {minutes} دقائق",
       "orderNow": "اطلب الآن",
-      "networkError": "تحقق من اتصالك بالإنترنت وحاول مرة أخرى"
+      "networkError": "تحقق من اتصالك بالإنترنت وحاول مرة أخرى",
+      "minOrderWarning": "الحد الأدنى للطلب {amount}"
     },
     "orderTrack": {
       "title": "حالة الطلب",
@@ -506,7 +525,14 @@
       "referralSuccess": "تم تسجيل رمز الإحالة بنجاح",
       "referralInvalid": "رمز غير صالح أو مسجل مسبقاً",
       "referralError": "خطأ في تسجيل الرمز",
-      "copied": "تم النسخ: {code}"
+      "copied": "تم النسخ: {code}",
+      "redeemTitle": "استبدال النقاط",
+      "redeemSubtitle": "حوّل النقاط إلى قسيمة خصم",
+      "redeemTierLabel": "{points} نقطة = خصم {amount}",
+      "redeemNeedMore": "تحتاج {missing} نقطة إضافية",
+      "redeemButton": "استبدل",
+      "redeemSuccess": "تم إنشاء رمز الخصم {code} — بقيمة {amount}!",
+      "redeemError": "خطأ في استبدال النقاط"
     },
     "profile": {
       "title": "ملفي الشخصي",
@@ -536,7 +562,10 @@
       "defaultAddress": "العنوان الافتراضي",
       "setDefault": "تعيين كافتراضي",
       "isDefault": "افتراضي",
-      "edit": "تعديل"
+      "edit": "تعديل",
+      "sectionAccount": "الحساب",
+      "sectionPreferences": "التفضيلات",
+      "sectionSupport": "الدعم"
     },
     "rating": {
       "title": "تقييم الطلب",
