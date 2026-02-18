@@ -5,36 +5,110 @@ import 'package:delivery_common/delivery_common.dart';
 import 'package:delivery_ui/delivery_ui.dart';
 import '../providers/cart_provider.dart';
 
-class RestaurantMenuScreen extends ConsumerWidget {
+final _t = globalTranslationService;
+
+class RestaurantMenuScreen extends ConsumerStatefulWidget {
   final String restaurantId;
   const RestaurantMenuScreen({super.key, required this.restaurantId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final cart = ref.watch(cartProvider(restaurantId));
-    final count = cart.values.fold<int>(0, (a, b) => a + b.quantity);
-    final cartNotifier = ref.read(cartProvider(restaurantId).notifier);
+  ConsumerState<RestaurantMenuScreen> createState() =>
+      _RestaurantMenuScreenState();
+}
 
-    final async = ref.watch(_menuProvider(restaurantId));
+class _RestaurantMenuScreenState extends ConsumerState<RestaurantMenuScreen>
+    with SingleTickerProviderStateMixin {
+  late ScrollController _scrollController;
+  TabController? _tabController;
+  List<GlobalKey> _sectionKeys = [];
+  bool _scrollingToSection = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController = ScrollController()..addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    _tabController?.dispose();
+    super.dispose();
+  }
+
+  void _initTabs(int count) {
+    if (_tabController != null && _tabController!.length == count) return;
+    _tabController?.dispose();
+    _tabController = TabController(length: count, vsync: this);
+    _sectionKeys = List.generate(count, (_) => GlobalKey());
+  }
+
+  void _onScroll() {
+    if (_scrollingToSection) return;
+    final tc = _tabController;
+    if (tc == null || _sectionKeys.isEmpty) return;
+
+    int best = 0;
+    double bestOffset = double.maxFinite;
+    for (int i = 0; i < _sectionKeys.length; i++) {
+      final ctx = _sectionKeys[i].currentContext;
+      if (ctx == null) continue;
+      final box = ctx.findRenderObject() as RenderBox?;
+      if (box == null) continue;
+      final pos = box.localToGlobal(Offset.zero);
+      // Find section whose top is closest to (but not below) 200px from top of screen
+      final dist = (pos.dy - 200).abs();
+      if (pos.dy <= 200 && dist < bestOffset) {
+        bestOffset = dist;
+        best = i;
+      }
+    }
+    if (tc.index != best) {
+      tc.animateTo(best);
+    }
+  }
+
+  Future<void> _scrollToSection(int index) async {
+    final key = _sectionKeys[index];
+    final ctx = key.currentContext;
+    if (ctx == null) return;
+    _scrollingToSection = true;
+    await Scrollable.ensureVisible(
+      ctx,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeInOut,
+      alignment: 0.0,
+    );
+    _scrollingToSection = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cart = ref.watch(cartProvider(widget.restaurantId));
+    final count = cart.values.fold<int>(0, (a, b) => a + b.quantity);
+    final cartNotifier = ref.read(cartProvider(widget.restaurantId).notifier);
+
+    final async = ref.watch(_menuProvider(widget.restaurantId));
     final popularIds =
-        ref.watch(_popularMenuItemIdsProvider(restaurantId)).value ?? {};
+        ref.watch(_popularMenuItemIdsProvider(widget.restaurantId)).value ?? {};
+
     return Scaffold(
       appBar: AppBar(
         title:
             async.whenOrNull(
               data: (d) => Text((d['restaurant'] as Restaurant).name),
             ) ??
-            const Text('תפריט'),
+            Text(_t.tr('customer.menu.title')),
         actions: [
           if (count > 0)
             Semantics(
-              label: 'עגלת קניות',
+              label: _t.tr('customer.menu.shoppingCart'),
               child: IconButton(
                 icon: Badge(
                   label: Text('$count'),
                   child: const Icon(Icons.shopping_cart),
                 ),
-                onPressed: () => context.push('/cart/$restaurantId'),
+                onPressed: () => context.push('/cart/${widget.restaurantId}'),
               ),
             ),
         ],
@@ -42,48 +116,96 @@ class RestaurantMenuScreen extends ConsumerWidget {
       body: async.when(
         data: (data) {
           final groups = data['groups'] as List;
-          return ListView(
-            children: [
-              for (final g in groups) ...[
-                Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(
-                    DesignTokens.spacingLg,
-                    DesignTokens.spacingLg,
-                    DesignTokens.spacingLg,
-                    DesignTokens.spacingSm,
+          _initTabs(groups.length);
+          final tc = _tabController;
+
+          return RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(_menuProvider(widget.restaurantId));
+              await ref
+                  .read(_menuProvider(widget.restaurantId).future)
+                  .catchError((_) => <String, dynamic>{});
+            },
+            child: Column(
+              children: [
+                if (tc != null && groups.length > 1)
+                  Material(
+                    color: Theme.of(context).colorScheme.surface,
+                    elevation: 2,
+                    child: TabBar(
+                      controller: tc,
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.start,
+                      onTap: (i) => _scrollToSection(i),
+                      tabs: [
+                        for (final g in groups)
+                          Tab(
+                            text: (g as Map<String, dynamic>)['name']
+                                    ?.toString() ??
+                                '',
+                          ),
+                      ],
+                    ),
                   ),
-                  child: Text(
-                    (g as Map<String, dynamic>)['name']?.toString() ?? '',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
+                Expanded(
+                  child: ListView(
+                    controller: _scrollController,
+                    children: [
+                      for (int gi = 0; gi < groups.length; gi++) ...[
+                        Padding(
+                          key: _sectionKeys[gi],
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                            DesignTokens.spacingLg,
+                            DesignTokens.spacingLg,
+                            DesignTokens.spacingLg,
+                            DesignTokens.spacingSm,
+                          ),
+                          child: Text(
+                            (groups[gi] as Map<String, dynamic>)['name']
+                                    ?.toString() ??
+                                '',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                          ),
                         ),
+                        for (final item in ((groups[gi]
+                                    as Map<String, dynamic>)['menu_items']
+                                as List? ??
+                            []))
+                          _buildMenuItem(
+                            context,
+                            item as Map<String, dynamic>,
+                            cart,
+                            cartNotifier,
+                            popularIds,
+                          ),
+                      ],
+                    ],
                   ),
                 ),
-                for (final item in (g['menu_items'] as List? ?? []))
-                  _buildMenuItem(
-                    context,
-                    item as Map<String, dynamic>,
-                    cart,
-                    cartNotifier,
-                    popularIds,
-                  ),
               ],
-            ],
+            ),
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => ListView.builder(
+          itemCount: 8,
+          itemBuilder: (context, i) => const MenuItemSkeleton(),
+        ),
         error: (error, stackTrace) => ErrorRetryState(
-          message: 'שגיאה בטעינת התפריט',
-          onRetry: () => ref.invalidate(_menuProvider(restaurantId)),
+          message: _t.tr('customer.menu.loadError'),
+          onRetry: () => ref.invalidate(_menuProvider(widget.restaurantId)),
         ),
       ),
       bottomNavigationBar: count > 0
           ? SafeArea(
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsetsDirectional.all(16),
                 child: FilledButton(
-                  onPressed: () => context.push('/cart/$restaurantId'),
-                  child: const Text('הצג עגלה'),
+                  onPressed: () =>
+                      context.push('/cart/${widget.restaurantId}'),
+                  child: Text(_t.tr('customer.menu.showCart')),
                 ),
               ),
             )
@@ -157,7 +279,17 @@ Widget _buildMenuItem(
   final scheme = Theme.of(context).colorScheme;
   final imageUrl = item['image_url'] as String?;
 
-  return Padding(
+  final semanticLabel = [
+    name,
+    formatPrice(basePrice),
+    if (q > 0) _t.tr('customer.menu.qtyLabel', args: {'qty': '$q'}),
+    if (!isAvailable) _t.tr('customer.menu.outOfStock'),
+    if (isPopular) _t.tr('customer.menu.bestSeller'),
+  ].join(', ');
+
+  return Semantics(
+    label: semanticLabel,
+    child: Padding(
     padding: const EdgeInsetsDirectional.fromSTEB(
       DesignTokens.spacingLg,
       0,
@@ -172,85 +304,121 @@ Widget _buildMenuItem(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ClipRRect(
-                borderRadius:
-                    BorderRadius.circular(DesignTokens.radiusXs),
-                child: SizedBox(
-                  width: 72,
-                  height: 72,
-                  child: Container(
-                    color: scheme.surfaceContainer,
-                    child: imageUrl != null && imageUrl.isNotEmpty
-                        ? Image.network(
-                            imageUrl,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) =>
-                                _menuItemPlaceholder(context),
-                          )
-                        : _menuItemPlaceholder(context),
-                  ),
-                ),
-              ),
-              const SizedBox(width: DesignTokens.spacingMd),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: InkWell(
+                onTap: () => _showItemDetailSheet(context, item: item, onAdd: isAvailable ? onAddTap : null),
+                borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            name,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w600),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (isPopular)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
+                      child: Stack(
+                        children: [
+                          SizedBox(
+                            width: 88,
+                            height: 88,
+                            child: Container(
+                              color: scheme.surfaceContainer,
+                              child: imageUrl != null && imageUrl.isNotEmpty
+                                  ? Semantics(
+                                      label: item['name'] != null
+                                          ? _t.tr('customer.menu.imageLabel', args: {'name': item['name'].toString()})
+                                          : _t.tr('customer.menu.imageOfItem'),
+                                      child: Image.network(
+                                        imageUrl,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (ctx, error, _) =>
+                                            _menuItemPlaceholder(ctx),
+                                      ),
+                                    )
+                                  : _menuItemPlaceholder(context),
                             ),
-                            decoration: BoxDecoration(
-                              color: scheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(
-                                DesignTokens.radiusXs,
+                          ),
+                          if (!isAvailable)
+                            Positioned.fill(
+                              child: ColoredBox(
+                                color: Colors.black.withValues(alpha: 0.45),
                               ),
                             ),
-                            child: Text(
-                              'הכי נמכר',
+                          if (!isAvailable)
+                            Positioned.fill(
+                              child: Center(
+                                child: Text(
+                                  _t.tr('customer.menu.outOfStock'),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: DesignTokens.spacingMd),
+                    Expanded(
+                      child: SizedBox(
+                        height: 88,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    name,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                if (isPopular)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: Colors.amber.shade100,
+                                      borderRadius: BorderRadius.circular(DesignTokens.radiusXs),
+                                    ),
+                                    child: Text(
+                                      _t.tr('customer.menu.bestSeller'),
+                                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                        fontSize: 10,
+                                        color: Colors.amber.shade900,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${formatPrice(basePrice)}${hasModifiers ? ' · ${_t.tr("customer.menu.modifiers")}' : ''}${isAvailable ? '' : ' · ${_t.tr("customer.menu.outOfStock")}'}',
                               style: Theme.of(context)
                                   .textTheme
-                                  .labelSmall
+                                  .bodySmall
                                   ?.copyWith(
-                                    fontSize: 10,
-                                    color: scheme.onPrimaryContainer,
+                                    color: scheme.primary,
+                                    fontWeight: FontWeight.w600,
                                   ),
                             ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '$basePrice ₪${hasModifiers ? ' · תוספות' : ''}${isAvailable ? '' : ' · אזל'}',
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodySmall
-                          ?.copyWith(color: scheme.onSurfaceVariant),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),
-              ),
+              )),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (q > 0) ...[
                     Semantics(
-                      label: 'הפחת כמות',
+                      label: _t.tr('common.decreaseQty'),
                       child: IconButton(
                         icon: const Icon(Icons.remove),
                         onPressed: onRemoveTap,
@@ -269,14 +437,14 @@ Widget _buildMenuItem(
                     ),
                   ],
                   Semantics(
-                    label: 'הוסף כמות',
+                    label: _t.tr('common.increaseQty'),
                     child: IconButton(
                       icon: const Icon(Icons.add),
                       onPressed: isAvailable ? onAddTap : null,
                       style: IconButton.styleFrom(
                         backgroundColor: scheme.primary,
                         foregroundColor: scheme.onPrimary,
-                        minimumSize: const Size(36, 36),
+                        minimumSize: const Size(48, 48),
                       ),
                     ),
                   ),
@@ -288,18 +456,105 @@ Widget _buildMenuItem(
         const Divider(height: 1),
       ],
     ),
-  );
-}
+  ));
+  }
 
 Widget _menuItemPlaceholder(BuildContext context) {
   final scheme = Theme.of(context).colorScheme;
   return Center(
     child: Icon(
-      Icons.restaurant,
-      size: 32,
-      color: scheme.onSurfaceVariant,
-      semanticLabel: 'תמונה',
+      Icons.fastfood,
+      size: 36,
+      color: scheme.onSurfaceVariant.withValues(alpha: 0.4),
+      semanticLabel: _t.tr('customer.menu.imagePlaceholder'),
     ),
+  );
+}
+
+void _showItemDetailSheet(
+  BuildContext context, {
+  required Map<String, dynamic> item,
+  VoidCallback? onAdd,
+}) {
+  final name = item['name']?.toString() ?? '';
+  final price = (item['price'] as num?)?.toDouble() ?? 0.0;
+  final description = item['description']?.toString();
+  final imageUrl = item['image_url'] as String?;
+
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (_) {
+      final scheme = Theme.of(context).colorScheme;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              margin: const EdgeInsetsDirectional.only(top: 12, bottom: 8),
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: scheme.outlineVariant,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          if (imageUrl != null && imageUrl.isNotEmpty)
+            ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+              child: Semantics(
+                label: item['name'] != null
+                    ? _t.tr('customer.menu.imageLabel', args: {'name': item['name'].toString()})
+                    : _t.tr('customer.menu.imageOfItem'),
+                child: Image.network(
+                  imageUrl,
+                  height: 200,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, _) => const SizedBox(height: 8),
+                ),
+              ),
+            )
+          else
+            const SizedBox(height: 16),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 20, 8),
+            child: Text(name, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+          ),
+          if (description != null && description.isNotEmpty)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 8),
+              child: Text(description, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+            ),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 20),
+            child: Row(
+              children: [
+                Text(
+                  formatPrice(price),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(color: scheme.primary, fontWeight: FontWeight.w600),
+                ),
+                const Spacer(),
+                if (onAdd != null)
+                  FilledButton.icon(
+                    icon: const Icon(Icons.add),
+                    label: Text(_t.tr('customer.menu.addToCart')),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      onAdd();
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+    },
   );
 }
 
@@ -373,24 +628,35 @@ class _ModifierSelectionSheetState extends State<_ModifierSelectionSheet> {
       initialChildSize: 0.6,
       expand: false,
       builder: (context, scrollCtrl) => Padding(
-        padding: EdgeInsets.only(
+        padding: EdgeInsetsDirectional.only(
           bottom: MediaQuery.of(context).viewInsets.bottom,
         ),
         child: SingleChildScrollView(
           controller: scrollCtrl,
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsetsDirectional.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
+              Center(
+                child: Container(
+                  margin: const EdgeInsetsDirectional.only(bottom: 12),
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
               Text(
                 widget.itemName,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 8),
               Text(
-                '${widget.basePrice} ₪'
-                '${_modifiersTotal > 0 ? ' + ${_modifiersTotal.toStringAsFixed(0)} ₪ תוספות' : ''}',
+                '${formatPrice(widget.basePrice)}'
+                '${_modifiersTotal > 0 ? ' + ${formatPrice(_modifiersTotal)} ${_t.tr("customer.menu.modifiersExtra")}' : ''}',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: 16),
@@ -425,7 +691,7 @@ class _ModifierSelectionSheetState extends State<_ModifierSelectionSheet> {
                             (opt) => RadioListTile<String>(
                               title: Text(opt.name),
                               subtitle: opt.price > 0
-                                  ? Text('+${opt.price} ₪')
+                                  ? Text('+${formatPrice(opt.price)}')
                                   : null,
                               value: opt.id,
                             ),
@@ -438,7 +704,7 @@ class _ModifierSelectionSheetState extends State<_ModifierSelectionSheet> {
                     final list = _selectedByGroup[g.id] ?? [];
                     return CheckboxListTile(
                       title: Text(opt.name),
-                      subtitle: opt.price > 0 ? Text('+${opt.price} ₪') : null,
+                      subtitle: opt.price > 0 ? Text('+${formatPrice(opt.price)}') : null,
                       value: list.any((s) => s.optionId == opt.id),
                       onChanged: (checked) {
                         setState(() {
@@ -469,9 +735,9 @@ class _ModifierSelectionSheetState extends State<_ModifierSelectionSheet> {
               const SizedBox(height: 16),
               Row(
                 children: [
-                  const Text('כמות:'),
+                  Text(_t.tr('customer.menu.quantity')),
                   Semantics(
-                    label: 'הפחת כמות',
+                    label: _t.tr('common.decreaseQty'),
                     child: IconButton(
                       icon: const Icon(Icons.remove),
                       onPressed: _qty > 1 ? () => setState(() => _qty--) : null,
@@ -479,7 +745,7 @@ class _ModifierSelectionSheetState extends State<_ModifierSelectionSheet> {
                   ),
                   Text('$_qty'),
                   Semantics(
-                    label: 'הוסף כמות',
+                    label: _t.tr('common.increaseQty'),
                     child: IconButton(
                       icon: const Icon(Icons.add),
                       onPressed: () => setState(() => _qty++),
@@ -489,7 +755,7 @@ class _ModifierSelectionSheetState extends State<_ModifierSelectionSheet> {
               ),
               const SizedBox(height: 16),
               Text(
-                'סה"כ: ${_totalPrice.toStringAsFixed(0)} ₪',
+                '${_t.tr("common.total")}: ${formatPrice(_totalPrice)}',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 16),
@@ -498,7 +764,7 @@ class _ModifierSelectionSheetState extends State<_ModifierSelectionSheet> {
                 children: [
                   TextButton(
                     onPressed: widget.onCancel,
-                    child: const Text('ביטול'),
+                    child: Text(_t.tr('common.cancel')),
                   ),
                   const SizedBox(width: 8),
                   FilledButton(
@@ -514,7 +780,7 @@ class _ModifierSelectionSheetState extends State<_ModifierSelectionSheet> {
                             Navigator.pop(context);
                           }
                         : null,
-                    child: const Text('הוסף לעגלה'),
+                    child: Text(_t.tr('customer.menu.addToCart')),
                   ),
                 ],
               ),
@@ -526,8 +792,7 @@ class _ModifierSelectionSheetState extends State<_ModifierSelectionSheet> {
   }
 }
 
-/// Parses menu response off the UI thread to avoid jank on large menus.
-Map<String, dynamic> _parseMenuInIsolate(
+Map<String, dynamic> _parseMenu(
   Map<String, dynamic> restRaw,
   List<dynamic> groupsRaw,
 ) {
@@ -550,9 +815,10 @@ final _menuProvider = FutureProvider.family<Map<String, dynamic>, String>((
       .from('restaurants')
       .select()
       .eq('id', restaurantId)
-      .single();
-  return _parseMenuInIsolate(
-    Map<String, dynamic>.from(restRaw as Map),
+      .maybeSingle();
+  if (restRaw == null) throw Exception('Restaurant not found');
+  return _parseMenu(
+    Map<String, dynamic>.from(restRaw),
     List<dynamic>.from(groupsRaw as List),
   );
 });
@@ -576,7 +842,8 @@ final _popularMenuItemIdsProvider = FutureProvider.family<Set<String>, String>((
         })
         .whereType<String>()
         .toSet();
-  } catch (_) {
+  } catch (e) {
+    debugPrint('restaurant_menu_screen popularMenuItemIdsProvider error: $e');
     return {};
   }
 });
