@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:delivery_common/delivery_common.dart';
 
 /// Error state with optional retry – for failed loads or no connection.
 class ErrorRetryState extends StatelessWidget {
@@ -16,14 +17,14 @@ class ErrorRetryState extends StatelessWidget {
     final theme = Theme.of(context);
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
+        padding: const EdgeInsetsDirectional.symmetric(horizontal: 24),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(Icons.error_outline, size: 64, color: theme.colorScheme.error),
             const SizedBox(height: 16),
             Text(
-              message ?? 'אירעה שגיאה',
+              message ?? globalTranslationService.tr('ui.errorOccurred'),
               style: theme.textTheme.bodyMedium,
               textAlign: TextAlign.center,
             ),
@@ -31,7 +32,7 @@ class ErrorRetryState extends StatelessWidget {
               const SizedBox(height: 24),
               FilledButton.tonal(
                 onPressed: onRetry,
-                child: const Text('נסה שוב'),
+                child: Text(globalTranslationService.tr('common.retry')),
               ),
             ],
           ],

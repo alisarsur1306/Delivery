@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:delivery_common/delivery_common.dart';
 
 import 'text_input_field.dart';
 
@@ -44,7 +45,9 @@ class _SearchBarCustomState extends State<SearchBarCustom> {
   void dispose() {
     _controller.removeListener(_onControllerChanged);
     _debounce?.cancel();
-    if (widget.controller == null) _controller.dispose();
+    if (widget.controller == null) {
+      _controller.dispose();
+    }
     super.dispose();
   }
 
@@ -58,10 +61,10 @@ class _SearchBarCustomState extends State<SearchBarCustom> {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: widget.semanticLabel ?? 'שדה חיפוש',
+      label: widget.semanticLabel ?? globalTranslationService.tr('ui.searchField'),
       child: TextInputField(
         controller: _controller,
-        hint: widget.hint ?? 'חיפוש...',
+        hint: widget.hint ?? globalTranslationService.tr('ui.searchHint'),
         variant: TextInputVariant.search,
       onChanged: _onChanged,
       onSubmitted: widget.onSubmitted,
@@ -70,9 +73,10 @@ class _SearchBarCustomState extends State<SearchBarCustom> {
               icon: const Icon(Icons.clear),
               onPressed: () {
                 _controller.clear();
+                _debounce?.cancel();
                 widget.onChanged?.call('');
               },
-              tooltip: 'נקה',
+              tooltip: globalTranslationService.tr('ui.clear'),
             )
           : null,
       ),

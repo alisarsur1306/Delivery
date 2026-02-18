@@ -10,6 +10,9 @@ class DesignTokens {
   static const Duration normalDuration = Duration(milliseconds: 200);
   static const Duration slowDuration = Duration(milliseconds: 300);
 
+  /// Display duration for SnackBars — long enough for users to read.
+  static const Duration snackBarDuration = Duration(seconds: 4);
+
   // Sizes (dp)
   static const double inputFieldHeight = 48.0;
   static const double iconSizeSmall = 16.0;
@@ -56,4 +59,56 @@ class DesignTokens {
 
   /// Primary container for badges (Caffein)
   static const Color primaryContainerLight = Color(0xFFE6F7F2);
+
+  // --- Semantic colors ---
+
+  /// Success (green)
+  static const Color successLight = Color(0xFF2E7D32);
+  static const Color successDark = Color(0xFF66BB6A);
+
+  /// Warning (amber)
+  static const Color warningLight = Color(0xFFF57F17);
+  static const Color warningDark = Color(0xFFFFCA28);
+
+  /// Error (red) — complement Material's errorColor
+  static const Color errorLight = Color(0xFFC62828);
+  static const Color errorDark = Color(0xFFEF5350);
+
+  /// Border / divider
+  static const Color borderLight = Color(0xFFE0E0E0);
+  static const Color borderDark = Color(0xFF424242);
+
+  /// Disabled / inactive
+  static const Color disabledLight = Color(0xFFBDBDBD);
+  static const Color disabledDark = Color(0xFF616161);
+
+  // --- Restaurant card tokens ---
+
+  /// Card elevation for restaurant cards.
+  static const double cardElevation = 2.0;
+
+  /// Restaurant card image height in non-compact (list) mode.
+  static const double restaurantCardImageHeight = 168.0;
+
+  /// Height for category pill chips.
+  static const double categoryChipHeight = 40.0;
+
+  /// Bottom gradient overlay for restaurant card image (transparent → 60% black).
+  /// Uses [Alignment] (not [AlignmentDirectional]) per project ShaderMask convention
+  /// — gradient paint callbacks have no [Directionality] context.
+  static LinearGradient get imageOverlayGradient => const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Colors.transparent, Color(0x99000000)],
+      );
+
+  /// Accent colors per category (key = translation key suffix from home_screen._kCategoryKeys).
+  static const Map<String, Color> categoryColors = {
+    'catAll': Color(0xFF2E7D32),     // green (primary)
+    'catPizza': Color(0xFFC62828),   // red
+    'catBurgers': Color(0xFFE65100), // deep orange
+    'catAsian': Color(0xFF00695C),   // teal
+    'catCoffee': Color(0xFF4E342E),  // brown
+    'catSushi': Color(0xFF1565C0),   // blue
+  };
 }

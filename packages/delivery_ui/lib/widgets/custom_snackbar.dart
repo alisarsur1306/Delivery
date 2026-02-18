@@ -11,7 +11,7 @@ class CustomSnackBar extends StatelessWidget {
     this.icon,
     this.actionLabel,
     this.onActionPressed,
-    this.duration = DesignTokens.slowDuration,
+    this.duration = DesignTokens.snackBarDuration,
   });
 
   final String message;
@@ -125,11 +125,11 @@ void showCustomSnackBar(
         icon: icon,
         actionLabel: actionLabel,
         onActionPressed: onActionPressed,
-        duration: duration ?? DesignTokens.slowDuration,
+        duration: duration ?? DesignTokens.snackBarDuration,
       ),
       backgroundColor: Colors.transparent,
       elevation: 0,
-      duration: duration ?? DesignTokens.slowDuration,
+      duration: duration ?? DesignTokens.snackBarDuration,
       behavior: SnackBarBehavior.floating,
     ),
   );
