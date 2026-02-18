@@ -1,0 +1,13 @@
+{
+  "id": "TRACK-003-map-location-picker",
+  "name": "Map Location Picker — Drop a Pin on the Map",
+  "status": "complete",
+  "created": "2026-02-17",
+  "completed": "2026-02-17",
+  "superpower_enhanced": true,
+  "technical": false,
+  "apps_affected": ["customer_app"],
+  "fix_iterations": 0,
+  "evaluation": "PASS — 0 lint issues",
+  "notes": "User selects delivery address by dropping a pin on FlutterMap. Reverse geocoding via Nominatim. New screen + GoRouter route + cart_screen integration."
+}

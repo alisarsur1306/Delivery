@@ -1,0 +1,12 @@
+{
+  "id": "TRACK-004-geocoding-fix",
+  "name": "Geocoding Fix — Nominatim → Here API",
+  "status": "complete",
+  "completed": "2026-02-18",
+  "created": "2026-02-18",
+  "superpower_enhanced": true,
+  "technical": false,
+  "apps_affected": ["customer_app"],
+  "fix_iterations": 0,
+  "notes": "Replace Nominatim (ToS violation for commercial use) with Here Geocoding API. API key via dart-define. Graceful degradation when key is absent. Small surgical change to _reverseGeocode + run script + docs."
+}
