@@ -929,18 +929,24 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             ),
             const SizedBox(width: 16),
             Expanded(
-              child: FilledButton(
-                onPressed: _loading ? null : _checkout,
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
+              child: Builder(builder: (context) {
+                final isDelivery = _orderType == 'delivery';
+                final disabled = _loading || (isDelivery && !_etaLoaded);
+                return FilledButton(
+                  onPressed: disabled ? null : _checkout,
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
+                    ),
                   ),
-                ),
-                child: _loading
-                    ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                    : Text(_t.tr('customer.cart.orderNow'), style: const TextStyle(fontSize: 16)),
-              ),
+                  child: _loading
+                      ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                      : (isDelivery && !_etaLoaded)
+                          ? Text(_t.tr('ui.calculating'), style: const TextStyle(fontSize: 16))
+                          : Text(_t.tr('customer.cart.orderNow'), style: const TextStyle(fontSize: 16)),
+                );
+              }),
             ),
           ],
         ),

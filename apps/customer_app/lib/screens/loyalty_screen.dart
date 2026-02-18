@@ -111,6 +111,26 @@ class LoyaltyScreen extends ConsumerWidget {
         child: ListView(
         padding: const EdgeInsetsDirectional.all(16),
         children: [
+          // How it works — expandable explanation
+          Card(
+            child: ExpansionTile(
+              leading: const Icon(Icons.info_outline),
+              title: Text(
+                _t.tr('ui.howLoyaltyWorks'),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              children: [
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 16),
+                  child: Text(
+                    _t.tr('ui.loyaltyExplanation'),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
           loyaltyAsync.when(
             data: (data) {
               final points = (data?['points'] as num?)?.toInt() ?? 0;
@@ -231,25 +251,6 @@ class LoyaltyScreen extends ConsumerWidget {
           const SizedBox(height: 8),
           _EnterReferralCodeSection(),
           const SizedBox(height: 32),
-          Semantics(
-            label: _t.tr('common.accessibilityStatement'),
-            child: ListTile(
-              leading: const Icon(Icons.accessibility_new),
-              title: Text(_t.tr('common.accessibilityStatement')),
-              onTap: () => context.push('/accessibility'),
-            ),
-          ),
-          Semantics(
-            label: _t.tr('common.logout'),
-            child: ListTile(
-              leading: const Icon(Icons.logout),
-              title: Text(_t.tr('common.logout')),
-              onTap: () async {
-                await DeliverySupabase.auth.signOut();
-                if (context.mounted) context.go('/auth');
-              },
-            ),
-          ),
         ],
       ),
       ),

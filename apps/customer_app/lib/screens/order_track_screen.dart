@@ -218,6 +218,7 @@ class _OrderTrackScreenState extends ConsumerState<OrderTrackScreen> {
   Timer? _etaTimer;
   bool _etaTimerScheduled = false;
   int? _displayedEta;
+  bool _cancelling = false;
 
   static const _terminalStatuses = {'DELIVERED', 'CANCELLED', 'REJECTED'};
 
@@ -252,6 +253,45 @@ class _OrderTrackScreenState extends ConsumerState<OrderTrackScreen> {
   void _stopEtaTimer() {
     _etaTimer?.cancel();
     _etaTimer = null;
+  }
+
+  Future<void> _cancelOrder(String orderId) async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: _t.tr('ui.cancelOrder'),
+      message: _t.tr('ui.cancelOrderConfirm'),
+      confirmLabel: _t.tr('ui.cancelOrder'),
+      isDestructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _cancelling = true);
+    try {
+      await DeliverySupabase.client
+          .from('orders')
+          .update({'status': 'CANCELLED'})
+          .eq('id', orderId);
+      ref.invalidate(orderDetailProvider(orderId));
+      if (mounted) {
+        showCustomSnackBar(
+          context,
+          message: _t.tr('ui.orderCancelled'),
+          variant: SnackBarVariant.info,
+        );
+      }
+    } catch (e) {
+      debugPrint('Cancel order error: $e');
+      if (mounted) {
+        showCustomSnackBar(
+          context,
+          message: _t.tr('ui.cancelOrderError'),
+          variant: SnackBarVariant.error,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _cancelling = false);
+      }
+    }
   }
 
   @override
@@ -389,6 +429,23 @@ class _OrderTrackScreenState extends ConsumerState<OrderTrackScreen> {
                     icon: const Icon(Icons.star_outline),
                     label: Text(_t.tr('customer.orderTrack.rateOrder')),
                     onPressed: () => context.push('/rate/${o.id}'),
+                  ),
+                ],
+                if (o.status == 'CREATED' || o.status == 'CONFIRMED') ...[
+                  const SizedBox(height: DesignTokens.spacingMd),
+                  OutlinedButton.icon(
+                    icon: _cancelling
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : Icon(Icons.cancel_outlined, color: Theme.of(context).colorScheme.error),
+                    label: Text(
+                      _t.tr('ui.cancelOrder'),
+                      style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    ),
+                    onPressed: _cancelling ? null : () => _cancelOrder(o.id),
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(color: Theme.of(context).colorScheme.error),
+                      minimumSize: const Size.fromHeight(48),
+                    ),
                   ),
                 ],
               ],

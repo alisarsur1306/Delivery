@@ -477,58 +477,37 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             for (final (key, emoji) in _kCategoryKeys)
               Padding(
                 padding: const EdgeInsetsDirectional.only(end: 8),
-                child: Semantics(
-                  label: _t.tr(
-                    'customer.home.categoryLabel',
-                    args: {'name': _t.tr('customer.home.$key')},
+                child: ChoiceChip(
+                  label: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(emoji, style: const TextStyle(fontSize: 14)),
+                      const SizedBox(width: 4),
+                      Text(_t.tr('customer.home.$key')),
+                    ],
                   ),
-                  button: true,
                   selected: selectedKey == key,
-                  child: GestureDetector(
-                    onTap: () {
-                      ref.read(selectedCategoryProvider.notifier).state = key;
-                    },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      constraints: const BoxConstraints(
-                        minWidth: 80,
-                        maxHeight: DesignTokens.categoryChipHeight,
-                      ),
-                      padding: const EdgeInsetsDirectional.symmetric(
-                        horizontal: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: selectedKey == key
-                            ? (DesignTokens.categoryColors[key] ?? scheme.primary)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: DesignTokens.categoryColors[key] ?? scheme.primary,
-                          width: 1.5,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(emoji, style: const TextStyle(fontSize: 14)),
-                          const SizedBox(width: 4),
-                          Text(
-                            _t.tr('customer.home.$key'),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: selectedKey == key
-                                  ? Colors.white
-                                  : (DesignTokens.categoryColors[key] ?? scheme.primary),
-                              fontWeight: selectedKey == key
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  onSelected: (_) {
+                    ref.read(selectedCategoryProvider.notifier).state = key;
+                  },
+                  selectedColor: DesignTokens.categoryColors[key] ?? scheme.primary,
+                  labelStyle: TextStyle(
+                    fontSize: 12,
+                    color: selectedKey == key
+                        ? Colors.white
+                        : (DesignTokens.categoryColors[key] ?? scheme.primary),
+                    fontWeight: selectedKey == key ? FontWeight.bold : FontWeight.normal,
                   ),
+                  backgroundColor: Colors.transparent,
+                  side: BorderSide(
+                    color: DesignTokens.categoryColors[key] ?? scheme.primary,
+                    width: 1.5,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  showCheckmark: false,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
               ),
           ],
