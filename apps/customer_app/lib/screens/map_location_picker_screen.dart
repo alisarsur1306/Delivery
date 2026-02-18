@@ -179,7 +179,9 @@ class _MapLocationPickerScreenState
         return;
       }
 
-      final pos = await Geolocator.getCurrentPosition();
+      final pos = await Geolocator.getCurrentPosition(
+        timeLimit: const Duration(seconds: 10),
+      );
       if (!context.mounted) return;
 
       final latLng = LatLng(pos.latitude, pos.longitude);
