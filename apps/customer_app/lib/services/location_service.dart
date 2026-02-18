@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 
@@ -28,7 +29,9 @@ Future<DeliveryLocation?> getCurrentDeliveryLocation() async {
     return null;
   }
 
-  final pos = await Geolocator.getCurrentPosition();
+  final pos = await Geolocator.getCurrentPosition(
+    timeLimit: const Duration(seconds: 10),
+  );
 
   String address =
       '${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}';
@@ -49,8 +52,8 @@ Future<DeliveryLocation?> getCurrentDeliveryLocation() async {
         address = parts.join(', ');
       }
     }
-  } catch (_) {
-    // Fallback to coordinates if geocoding fails
+  } catch (e) {
+    debugPrint('LocationService getCurrent geocoding error: $e');
   }
 
   return DeliveryLocation(

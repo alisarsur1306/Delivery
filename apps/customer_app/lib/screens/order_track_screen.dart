@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:delivery_common/delivery_common.dart';
 import 'package:delivery_ui/delivery_ui.dart';
 import 'package:latlong2/latlong.dart';
 import '../eta_client.dart';
 import '../widgets/order_tracking_map.dart';
+
+final _t = globalTranslationService;
 
 Order? _parseOrder(Map<String, dynamic> res) {
   final j = Map<String, dynamic>.from(res);
@@ -49,7 +52,8 @@ final deliveryAddressCoordsProvider = FutureProvider.autoDispose
         final locations = await locationFromAddress(address);
         if (locations.isEmpty) return null;
         return LatLng(locations.first.latitude, locations.first.longitude);
-      } catch (_) {
+      } catch (e) {
+        debugPrint('deliveryAddressCoordsProvider error: $e');
         return null;
       }
     });
@@ -88,7 +92,7 @@ class _SummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.all(DesignTokens.spacingLg),
+      padding: const EdgeInsetsDirectional.all(DesignTokens.spacingLg),
       decoration: BoxDecoration(
         color: scheme.surface,
         borderRadius:
@@ -101,16 +105,39 @@ class _SummaryCard extends StatelessWidget {
           Row(
             children: [
               Icon(
-                Icons.location_on,
+                order.orderType == 'pickup' ? Icons.store : Icons.location_on,
                 size: 20,
                 color: scheme.primary,
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'משלוח: ${order.deliveryAddress}',
+                  order.orderType == 'pickup'
+                      ? _t.tr('common.pickup')
+                      : _t.tr('customer.orderTrack.deliveryTo', args: {'address': order.deliveryAddress}),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
+              ),
+            ],
+          ),
+          const SizedBox(height: DesignTokens.spacingSm),
+          Row(
+            children: [
+              Icon(
+                order.paymentMethod == 'credit_card'
+                    ? Icons.credit_card
+                    : Icons.money,
+                size: 20,
+                color: scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                _t.tr('customer.orderTrack.paymentLabel', args: {
+                  'method': order.paymentMethod == 'credit_card'
+                      ? _t.tr('common.creditCardFull')
+                      : _t.tr('common.cash'),
+                }),
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
             ],
           ),
@@ -121,7 +148,7 @@ class _SummaryCard extends StatelessWidget {
             ...order.items!.map((i) {
               final mods = formatOrderItemModifiersForDisplay(i.modifiers);
               return Padding(
-                padding: const EdgeInsets.only(bottom: DesignTokens.spacingSm),
+                padding: const EdgeInsetsDirectional.only(bottom: DesignTokens.spacingSm),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -145,7 +172,7 @@ class _SummaryCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${i.quantity} x ${i.priceSnapshot.toStringAsFixed(0)} ₪',
+                      '${i.quantity} x ${formatPrice(i.priceSnapshot)}',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ],
@@ -159,13 +186,13 @@ class _SummaryCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'סה"כ',
+                _t.tr('common.total'),
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w600,
                     ),
               ),
               Text(
-                '${order.total} ₪',
+                formatPrice(order.total),
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w600,
                     ),
@@ -188,6 +215,11 @@ class OrderTrackScreen extends ConsumerStatefulWidget {
 
 class _OrderTrackScreenState extends ConsumerState<OrderTrackScreen> {
   StreamSubscription<List<Map<String, dynamic>>>? _realtimeSub;
+  Timer? _etaTimer;
+  bool _etaTimerScheduled = false;
+  int? _displayedEta;
+
+  static const _terminalStatuses = {'DELIVERED', 'CANCELLED', 'REJECTED'};
 
   @override
   void initState() {
@@ -202,9 +234,30 @@ class _OrderTrackScreenState extends ConsumerState<OrderTrackScreen> {
         });
   }
 
+  void _startEtaTimer(int initialEta) {
+    _etaTimer?.cancel();
+    _displayedEta ??= initialEta;
+    _etaTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (!mounted) return;
+      setState(() {
+        if (_displayedEta != null && _displayedEta! > 0) {
+          _displayedEta = _displayedEta! - 1;
+        } else {
+          _etaTimer?.cancel();
+        }
+      });
+    });
+  }
+
+  void _stopEtaTimer() {
+    _etaTimer?.cancel();
+    _etaTimer = null;
+  }
+
   @override
   void dispose() {
     _realtimeSub?.cancel();
+    _etaTimer?.cancel();
     super.dispose();
   }
 
@@ -220,19 +273,35 @@ class _OrderTrackScreenState extends ConsumerState<OrderTrackScreen> {
         ? ref.watch(deliveryAddressCoordsProvider(order.deliveryAddress))
         : const AsyncValue<LatLng?>.data(null);
     return Scaffold(
-      appBar: AppBar(title: const Text('סטטוס הזמנה')),
+      appBar: AppBar(title: Text(_t.tr('customer.orderTrack.title'))),
       body: async.when(
         data: (o) {
-          if (o == null) return const Center(child: Text('ההזמנה לא נמצאה'));
+          if (o == null) {
+            return Center(child: Text(_t.tr('customer.orderTrack.notFound')));
+          }
+          // Stop timer on terminal status
+          if (_terminalStatuses.contains(o.status)) {
+            _stopEtaTimer();
+          }
           final liveEta = etaAsync.value;
-          final etaMinutes = liveEta ?? o.etaMinutes;
+          final resolvedEta = liveEta ?? o.etaMinutes ?? 0;
+          // Initialise and start countdown on first non-zero ETA
+          if (resolvedEta > 0 && _etaTimer == null && !_etaTimerScheduled) {
+            _etaTimerScheduled = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _etaTimerScheduled = false;
+              if (mounted) _startEtaTimer(resolvedEta);
+            });
+          }
+          final etaMinutes = _displayedEta ?? resolvedEta;
           final liveCourier = courierStream.value;
-          final showMap =
+          final isPickup = o.orderType == 'pickup';
+          final showMap = !isPickup && (
               o.status == 'READY_FOR_PICKUP' ||
               o.status == 'OUT_FOR_DELIVERY' ||
               o.courierLocation != null ||
               liveCourier != null ||
-              (o.restaurant?.lat != null && o.restaurant?.lng != null);
+              (o.restaurant?.lat != null && o.restaurant?.lng != null));
           return SingleChildScrollView(
             padding: const EdgeInsetsDirectional.all(DesignTokens.spacingLg),
             child: Column(
@@ -253,31 +322,55 @@ class _OrderTrackScreenState extends ConsumerState<OrderTrackScreen> {
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                             color: Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
-                      semanticsLabel: 'מספר הזמנה ${o.displayNumber}',
+                      semanticsLabel: _t.tr('common.orderNumber', args: {'number': o.displayNumber}),
                     ),
                   ],
                 ),
-                const SizedBox(height: DesignTokens.spacingSm),
-                OrderStatusStepper(
-                  currentStatus: o.status,
-                  rejected: o.status == 'REJECTED',
-                ),
-                if (etaMinutes != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: DesignTokens.spacingSm),
+                const SizedBox(height: DesignTokens.spacingMd),
+                _OrderProgressCircle(order: o),
+                if (o.orderType == 'pickup' && o.status == 'READY_FOR_PICKUP')
+                  Container(
+                    margin: const EdgeInsetsDirectional.only(top: DesignTokens.spacingSm),
+                    padding: const EdgeInsetsDirectional.all(DesignTokens.spacingMd),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
+                    ),
                     child: Row(
                       children: [
                         Icon(
-                          Icons.schedule,
-                          size: 18,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          Icons.store,
+                          color: Theme.of(context).colorScheme.onPrimaryContainer,
                         ),
                         const SizedBox(width: 8),
-                        Text(
-                          'הגעה משוערת: $etaMinutes דקות',
-                          style: Theme.of(context).textTheme.titleSmall,
+                        Expanded(
+                          child: Text(
+                            _t.tr('customer.orderTrack.readyForPickup', args: {
+                              'restaurant': o.restaurant?.name ?? '',
+                            }),
+                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: Theme.of(context).colorScheme.onPrimaryContainer,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ),
                       ],
+                    ),
+                  ),
+                if (etaMinutes > 0)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(top: DesignTokens.spacingSm),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: AnimatedSwitcher(
+                        duration: DesignTokens.normalDuration,
+                        child: InfoCard(
+                          key: ValueKey('eta_$etaMinutes'),
+                          icon: Icons.timer_outlined,
+                          title: _t.tr('customer.orderTrack.estimatedArrival', args: {'minutes': '$etaMinutes'}),
+                          subtitle: o.status == 'OUT_FOR_DELIVERY' ? _t.tr('customer.orderTrack.courierOnTheWay') : null,
+                        ),
+                      ),
                     ),
                   ),
                 if (showMap) ...[
@@ -290,14 +383,221 @@ class _OrderTrackScreenState extends ConsumerState<OrderTrackScreen> {
                 ],
                 const SizedBox(height: DesignTokens.spacingLg),
                 _SummaryCard(order: o),
+                if (o.status == 'DELIVERED') ...[
+                  const SizedBox(height: DesignTokens.spacingLg),
+                  FilledButton.icon(
+                    icon: const Icon(Icons.star_outline),
+                    label: Text(_t.tr('customer.orderTrack.rateOrder')),
+                    onPressed: () => context.push('/rate/${o.id}'),
+                  ),
+                ],
               ],
             ),
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, stackTrace) => ErrorRetryState(
-          message: 'שגיאה בטעינת פרטי ההזמנה',
+          message: _t.tr('customer.orderTrack.loadError'),
           onRetry: () => ref.invalidate(orderDetailProvider(widget.orderId)),
+        ),
+      ),
+    );
+  }
+
+}
+
+/// Circular filling progress indicator for order tracking.
+class _OrderProgressCircle extends StatelessWidget {
+  const _OrderProgressCircle({required this.order});
+
+  final Order order;
+
+  List<(String, String, IconData)> _steps() => [
+    ('CREATED', _t.tr('customer.orderTrack.stepCreated'), Icons.receipt_long_outlined),
+    ('CONFIRMED', _t.tr('customer.orderTrack.stepConfirmed'), Icons.check_circle_outline),
+    ('PREPARING', _t.tr('customer.orderTrack.stepPreparing'), Icons.restaurant_outlined),
+    ('READY_FOR_PICKUP', _t.tr('customer.orderTrack.stepReady'), Icons.done_all),
+    ('OUT_FOR_DELIVERY', _t.tr('customer.orderTrack.stepOutForDelivery'), Icons.delivery_dining),
+    ('DELIVERED', _t.tr('customer.orderTrack.stepDelivered'), Icons.home_outlined),
+  ];
+
+  static const _statusOrder = [
+    'CREATED', 'CONFIRMED', 'PREPARING',
+    'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY', 'DELIVERED',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final steps = _steps();
+
+    // Cancelled / Rejected
+    if (order.status == 'REJECTED' || order.status == 'CANCELLED') {
+      final label = order.status == 'REJECTED'
+          ? _t.tr('customer.orderTrack.rejected')
+          : _t.tr('customer.orderTrack.cancelled');
+      return Card(
+        color: scheme.errorContainer,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(DesignTokens.radiusMd)),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.all(DesignTokens.spacingLg),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.cancel_outlined, color: scheme.onErrorContainer, size: 28),
+              const SizedBox(width: 12),
+              Text(
+                label,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: scheme.onErrorContainer,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final currentIdx = _statusOrder.indexOf(order.status);
+    final progress = (currentIdx + 1) / steps.length;
+    final currentStep = steps[currentIdx < 0 ? 0 : currentIdx];
+
+    return Card(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(DesignTokens.radiusMd)),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.all(DesignTokens.spacingXl),
+        child: Column(
+          children: [
+            // Big circle
+            SizedBox(
+              width: 160,
+              height: 160,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  // Background track
+                  SizedBox.expand(
+                    child: CircularProgressIndicator(
+                      value: 1.0,
+                      strokeWidth: 10,
+                      strokeCap: StrokeCap.round,
+                      color: scheme.surfaceContainerHighest,
+                    ),
+                  ),
+                  // Filled arc
+                  SizedBox.expand(
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: progress),
+                      duration: const Duration(milliseconds: 800),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, value, _) => CircularProgressIndicator(
+                        value: value,
+                        strokeWidth: 10,
+                        strokeCap: StrokeCap.round,
+                        color: scheme.primary,
+                      ),
+                    ),
+                  ),
+                  // Center icon + percentage
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        currentStep.$3,
+                        size: 40,
+                        color: scheme.primary,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${(progress * 100).round()}%',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: scheme.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: DesignTokens.spacingLg),
+            // Current status label
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                currentStep.$2,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface,
+                ),
+              ),
+            ),
+            const SizedBox(height: DesignTokens.spacingLg),
+            // Step dots row
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var i = 0; i < steps.length; i++) ...[
+                  if (i > 0)
+                    Container(
+                      width: 20,
+                      height: 2,
+                      color: i <= currentIdx
+                          ? scheme.primary
+                          : scheme.outlineVariant,
+                    ),
+                  _StepDot(
+                    icon: steps[i].$3,
+                    isDone: i <= currentIdx,
+                    isCurrent: i == currentIdx,
+                    label: steps[i].$2,
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StepDot extends StatelessWidget {
+  const _StepDot({
+    required this.icon,
+    required this.isDone,
+    required this.isCurrent,
+    required this.label,
+  });
+
+  final IconData icon;
+  final bool isDone;
+  final bool isCurrent;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final size = isCurrent ? 32.0 : 24.0;
+    return Semantics(
+      label: '$label ${isDone ? _t.tr('customer.orderTrack.stepCompleted') : _t.tr('customer.orderTrack.stepPending')}',
+      child: AnimatedContainer(
+        duration: DesignTokens.normalDuration,
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: isDone ? scheme.primary : scheme.surfaceContainerHighest,
+          border: Border.all(
+            color: isDone ? scheme.primary : scheme.outlineVariant,
+            width: isCurrent ? 2.5 : 1.5,
+          ),
+        ),
+        child: Icon(
+          isDone ? Icons.check : icon,
+          size: isCurrent ? 16 : 12,
+          color: isDone ? scheme.onPrimary : scheme.outlineVariant,
         ),
       ),
     );
