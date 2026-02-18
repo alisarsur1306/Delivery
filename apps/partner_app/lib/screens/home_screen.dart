@@ -5,6 +5,8 @@ import 'package:delivery_common/delivery_common.dart';
 import 'package:delivery_ui/delivery_ui.dart';
 import 'settings_screen.dart' show myRestaurantProvider;
 
+final _t = globalTranslationService;
+
 final _partnerProfileProvider = FutureProvider.autoDispose(
   (ref) async => getCurrentProfile(),
 );
@@ -24,18 +26,28 @@ class HomeScreen extends ConsumerWidget {
           data: (p) {
             final name = p?.fullName?.trim();
             return Text(
-              name != null && name.isNotEmpty ? 'שלום, $name' : 'שותף',
+              name != null && name.isNotEmpty
+                  ? _t.tr('partner.greeting', args: {'name': name})
+                  : _t.tr('partner.partner'),
             );
           },
-          loading: () => const Text('שותף'),
-          error: (error, stackTrace) => const Text('שותף'),
+          loading: () => Text(_t.tr('partner.partner')),
+          error: (error, stackTrace) => Text(_t.tr('partner.partner')),
         ),
         actions: [
           Semantics(
-            label: 'התנתק',
+            label: _t.tr('common.logout'),
             child: IconButton(
               icon: const Icon(Icons.logout),
               onPressed: () async {
+                final confirmed = await showConfirmDialog(
+                  context,
+                  title: _t.tr('common.logout'),
+                  message: _t.tr('common.logoutConfirm'),
+                  confirmLabel: _t.tr('common.logout'),
+                  isDestructive: true,
+                );
+                if (!confirmed) return;
                 await DeliverySupabase.auth.signOut();
                 if (context.mounted) context.go('/auth');
               },
@@ -50,34 +62,34 @@ class HomeScreen extends ConsumerWidget {
             data: (rest) {
               if (rest == null) {
                 return EmptyState(
-                  title: 'עדיין לא יצרת מסעדה',
-                  subtitle: 'הגדר את המסעדה שלך בהגדרות כדי להתחיל',
+                  title: _t.tr('partner.noRestaurantYet'),
+                  subtitle: _t.tr('partner.setupRestaurantHint'),
                   icon: Icons.restaurant,
-                  ctaLabel: 'הגדרות',
+                  ctaLabel: _t.tr('partnerSettings.settings'),
                   onCtaPressed: () => context.push('/settings'),
                 );
               }
               return ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsetsDirectional.all(16),
                 children: [
                   _NavCard(
                     icon: Icons.list_alt,
-                    title: 'הזמנות',
-                    subtitle: 'ניהול הזמנות והדפסה',
+                    title: _t.tr('partner.ordersNav'),
+                    subtitle: _t.tr('partner.ordersNavSub'),
                     onTap: () => context.push('/orders'),
                   ),
                   const SizedBox(height: 12),
                   _NavCard(
                     icon: Icons.restaurant_menu,
-                    title: 'עורך תפריט',
-                    subtitle: 'הוספה ועריכת מנות',
+                    title: _t.tr('partner.menuEditorNav'),
+                    subtitle: _t.tr('partner.menuEditorNavSub'),
                     onTap: () => context.push('/menu'),
                   ),
                   const SizedBox(height: 12),
                   _NavCard(
                     icon: Icons.settings,
-                    title: 'הגדרות מסעדה',
-                    subtitle: 'פתוח/סגור, מדפסת והגדרות',
+                    title: _t.tr('partner.settingsNav'),
+                    subtitle: _t.tr('partner.settingsNavSub'),
                     onTap: () => context.push('/settings'),
                   ),
                 ],
@@ -85,7 +97,7 @@ class HomeScreen extends ConsumerWidget {
             },
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, stackTrace) => ErrorRetryState(
-              message: 'שגיאה בטעינת הנתונים',
+              message: _t.tr('partner.loadError'),
               onRetry: () => ref.invalidate(myRestaurantProvider),
             ),
           );
@@ -116,11 +128,11 @@ class _NavCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsetsDirectional.all(16),
           child: Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsetsDirectional.all(12),
                 decoration: BoxDecoration(
                   color: Theme.of(
                     context,

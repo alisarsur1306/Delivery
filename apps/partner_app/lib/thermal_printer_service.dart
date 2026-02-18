@@ -1,4 +1,5 @@
 import 'package:delivery_common/delivery_common.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_esc_pos_network/flutter_esc_pos_network.dart';
 import 'package:flutter_esc_pos_utils/flutter_esc_pos_utils.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,6 +23,43 @@ class ThermalPrinterService {
     await prefs.setInt(_keyPrinterPort, port);
   }
 
+  /// Sends a simple test page to verify printer connectivity.
+  static Future<bool> printTestPage() async {
+    final address = await getPrinterAddress();
+    if (address == null) return false;
+    final parts = address.split(':');
+    final ip = parts[0];
+    final port = parts.length > 1
+        ? int.tryParse(parts[1]) ?? _defaultPort
+        : _defaultPort;
+
+    final profile = await CapabilityProfile.load();
+    final generator = Generator(PaperSize.mm80, profile);
+    List<int> bytes = [];
+    bytes += generator.text(
+      'TEST',
+      styles: const PosStyles(align: PosAlign.center, height: PosTextSize.size2, width: PosTextSize.size2),
+    );
+    bytes += generator.text(
+      'Printer OK',
+      styles: const PosStyles(align: PosAlign.center),
+    );
+    bytes += generator.feed(2);
+    bytes += generator.cut();
+
+    final printer = PrinterNetworkManager(ip, port: port);
+    try {
+      final result = await printer.connect();
+      if (result != PosPrintResult.success) return false;
+      final printResult = await printer.printTicket(bytes);
+      await printer.disconnect();
+      return printResult == PosPrintResult.success;
+    } catch (e) {
+      debugPrint('ThermalPrinterService printTestPage error: $e');
+      return false;
+    }
+  }
+
   static Future<bool> printOrderReceipt(
     Order order,
     String restaurantName,
@@ -37,7 +75,8 @@ class ThermalPrinterService {
     List<int> ticket;
     try {
       ticket = await _buildReceipt(order, restaurantName);
-    } catch (_) {
+    } catch (e) {
+      debugPrint('ThermalPrinterService _buildReceipt error: $e');
       return false;
     }
     final printer = PrinterNetworkManager(ip, port: port);
@@ -47,7 +86,8 @@ class ThermalPrinterService {
       final printResult = await printer.printTicket(ticket);
       await printer.disconnect();
       return printResult == PosPrintResult.success;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('ThermalPrinterService print connect/print error: $e');
       return false;
     }
   }
@@ -84,7 +124,7 @@ class ThermalPrinterService {
       styles: const PosStyles(align: PosAlign.center),
     );
     if ((order.customerName ?? '').isNotEmpty) {
-      bytes += generator.text('לקוח: ${order.customerName}');
+      bytes += generator.text('${ReceiptStrings.customer}: ${order.customerName}');
     }
     bytes += generator.text(
       '${ReceiptStrings.delivery} ${order.deliveryAddress}',
@@ -100,7 +140,7 @@ class ThermalPrinterService {
       for (final item in order.items!) {
         final mods = formatOrderItemModifiersForDisplay(item.modifiers);
         final line =
-            '${item.quantity}x ${item.menuItem?.name ?? ReceiptStrings.item}${mods.isNotEmpty ? ' ($mods)' : ''} @ ${item.priceSnapshot} ₪';
+            '${item.quantity}x ${item.menuItem?.name ?? ReceiptStrings.item}${mods.isNotEmpty ? ' ($mods)' : ''} @ ${formatPrice(item.priceSnapshot)}';
         bytes += generator.text(line);
       }
     }
@@ -109,7 +149,7 @@ class ThermalPrinterService {
       styles: const PosStyles(align: PosAlign.center),
     );
     bytes += generator.text(
-      '${ReceiptStrings.total} ${order.total} ₪',
+      '${ReceiptStrings.total} ${formatPrice(order.total)}',
       styles: const PosStyles(
         align: PosAlign.center,
         height: PosTextSize.size2,

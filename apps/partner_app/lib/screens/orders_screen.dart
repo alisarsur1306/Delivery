@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:delivery_common/delivery_common.dart';
 import 'package:delivery_ui/delivery_ui.dart';
 import '../thermal_printer_service.dart';
+
+final _t = globalTranslationService;
 
 /// Consolidated restaurant data: id, name, prep_speed_minutes (single query).
 final partnerRestaurantProvider = FutureProvider.autoDispose<
@@ -67,13 +70,13 @@ void _showApproveWithPrepTimeDialog(
       return StatefulBuilder(
         builder: (ctx, setState) {
           return AlertDialog(
-            title: const Text('בחר זמן הכנה'),
+            title: Text(_t.tr('partner.choosePrepTime')),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'כמה דקות זמן הכנה להזמנה?',
+                  _t.tr('partner.howManyMinutes'),
                   style: Theme.of(ctx).textTheme.bodyMedium,
                 ),
                 const SizedBox(height: 12),
@@ -83,14 +86,14 @@ void _showApproveWithPrepTimeDialog(
                   children: _prepTimeOptions.map((m) {
                     final isSelected = selected == m;
                     return Semantics(
-                      label: 'זמן הכנה $m דקות',
+                      label: _t.tr('partner.prepTimeLabel', args: {'minutes': '$m'}),
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(
                           minWidth: 48,
                           minHeight: 48,
                         ),
                         child: FilterChip(
-                          label: Text('$m דק׳'),
+                          label: Text(_t.tr('partner.prepTimeLabel', args: {'minutes': '$m'})),
                           selected: isSelected,
                           onSelected: loading
                               ? null
@@ -105,14 +108,14 @@ void _showApproveWithPrepTimeDialog(
             ),
             actions: [
               Semantics(
-                label: 'ביטול בחירת זמן הכנה',
+                label: _t.tr('partner.cancelPrepTime'),
                 child: TextButton(
                   onPressed: loading ? null : () => Navigator.of(ctx).pop(),
-                  child: const Text('ביטול'),
+                  child: Text(_t.tr('common.cancel')),
                 ),
               ),
               Semantics(
-                label: 'אישור ההזמנה והתחלת הכנה',
+                label: _t.tr('partner.approveAndStart'),
                 child: FilledButton(
                   onPressed: loading
                       ? null
@@ -140,13 +143,10 @@ void _showApproveWithPrepTimeDialog(
                             ref.invalidate(partnerOrdersProvider);
                             if (ctx.mounted) Navigator.of(ctx).pop();
                             if (context.mounted) {
-                              ScaffoldMessenger.of(context)
-                                  .showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'ההזמנה אושרה וההכנה החלה – $selected דקות',
-                                  ),
-                                ),
+                              showCustomSnackBar(
+                                context,
+                                message: _t.tr('partner.orderApproved', args: {'minutes': '$selected'}),
+                                variant: SnackBarVariant.success,
                               );
                             }
                           } catch (e) {
@@ -154,13 +154,10 @@ void _showApproveWithPrepTimeDialog(
                               setState(() => loading = false);
                             }
                             if (context.mounted) {
-                              ScaffoldMessenger.of(context)
-                                  .showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'שגיאה באישור ההזמנה: $e',
-                                  ),
-                                ),
+                              showCustomSnackBar(
+                                context,
+                                message: _t.tr('partner.approveError', args: {'error': '$e'}),
+                                variant: SnackBarVariant.error,
                               );
                             }
                           }
@@ -171,7 +168,7 @@ void _showApproveWithPrepTimeDialog(
                           height: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Text('אישור והתחל הכנה'),
+                      : Text(_t.tr('partner.approveAndStartBtn')),
                 ),
               ),
             ],
@@ -182,7 +179,7 @@ void _showApproveWithPrepTimeDialog(
   );
 }
 
-/// KDS columns: New (CREATED, CONFIRMED), Preparing (PREPARING), Ready (READY_FOR_PICKUP+)
+/// KDS columns: New (CREATED, CONFIRMED), Preparing (PREPARING), Ready (READY_FOR_PICKUP+), Done/Cancelled
 List<Order> _filterByColumn(List<Order> list, String column) {
   switch (column) {
     case 'new':
@@ -200,8 +197,73 @@ List<Order> _filterByColumn(List<Order> list, String column) {
                 o.status == 'DELIVERED',
           )
           .toList();
+    case 'cancelled':
+      return list
+          .where((o) => o.status == 'CANCELLED' || o.status == 'REJECTED')
+          .toList();
     default:
       return list;
+  }
+}
+
+/// Returns a tab label with a count badge appended, e.g. "חדשות (3)"
+String _tabLabel(String base, int count) {
+  if (count == 0) return base;
+  return '$base ($count)';
+}
+
+/// Elapsed-time indicator for an order card. Updates every 30 seconds.
+class _ElapsedTimeChip extends StatefulWidget {
+  const _ElapsedTimeChip({required this.createdAt});
+  final DateTime? createdAt;
+
+  @override
+  State<_ElapsedTimeChip> createState() => _ElapsedTimeChipState();
+}
+
+class _ElapsedTimeChipState extends State<_ElapsedTimeChip> {
+  late Timer _timer;
+  late Duration _elapsed;
+
+  @override
+  void initState() {
+    super.initState();
+    _elapsed = _computeElapsed();
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) {
+        setState(() => _elapsed = _computeElapsed());
+      }
+    });
+  }
+
+  Duration _computeElapsed() {
+    if (widget.createdAt == null) return Duration.zero;
+    final now = DateTime.now();
+    final diff = now.difference(widget.createdAt!);
+    return diff.isNegative ? Duration.zero : diff;
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final minutes = _elapsed.inMinutes;
+    final Color color;
+    if (minutes < 5) {
+      color = Colors.green;
+    } else if (minutes < 10) {
+      color = Colors.amber.shade700;
+    } else {
+      color = Theme.of(context).colorScheme.error;
+    }
+    return Text(
+      '$minutes ${_t.tr('partner.minutesAbbr')}',
+      style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.bold),
+    );
   }
 }
 
@@ -212,17 +274,24 @@ class _KdsResponsiveBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final newOrders = _filterByColumn(list, 'new');
+    final preparingOrders = _filterByColumn(list, 'preparing');
+    final readyOrders = _filterByColumn(list, 'ready');
+    final cancelledOrders = _filterByColumn(list, 'cancelled');
+
     if (isPhone(context)) {
       return DefaultTabController(
-        length: 3,
+        length: 4,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TabBar(
-              tabs: const [
-                Tab(text: 'חדשות'),
-                Tab(text: 'בהכנה'),
-                Tab(text: 'מוכן'),
+              isScrollable: true,
+              tabs: [
+                Tab(text: _tabLabel(_t.tr('partner.kdsNew'), newOrders.length)),
+                Tab(text: _tabLabel(_t.tr('partner.kdsPreparing'), preparingOrders.length)),
+                Tab(text: _tabLabel(_t.tr('partner.kdsReady'), readyOrders.length)),
+                Tab(text: _tabLabel(_t.tr('partner.kdsCancelled'), cancelledOrders.length)),
               ],
             ),
             Expanded(
@@ -231,23 +300,30 @@ class _KdsResponsiveBody extends ConsumerWidget {
                   _kdsColumn(
                     context,
                     ref,
-                    'חדשות',
-                    _filterByColumn(list, 'new'),
+                    _t.tr('partner.kdsNew'),
+                    newOrders,
                     Theme.of(context).colorScheme.primaryContainer,
                   ),
                   _kdsColumn(
                     context,
                     ref,
-                    'בהכנה',
-                    _filterByColumn(list, 'preparing'),
+                    _t.tr('partner.kdsPreparing'),
+                    preparingOrders,
                     Theme.of(context).colorScheme.tertiaryContainer,
                   ),
                   _kdsColumn(
                     context,
                     ref,
-                    'מוכן',
-                    _filterByColumn(list, 'ready'),
+                    _t.tr('partner.kdsReady'),
+                    readyOrders,
                     Theme.of(context).colorScheme.secondaryContainer,
+                  ),
+                  _kdsColumn(
+                    context,
+                    ref,
+                    _t.tr('partner.kdsCancelled'),
+                    cancelledOrders,
+                    Theme.of(context).colorScheme.errorContainer,
                   ),
                 ],
               ),
@@ -263,8 +339,8 @@ class _KdsResponsiveBody extends ConsumerWidget {
           child: _kdsColumn(
             context,
             ref,
-            'חדשות',
-            _filterByColumn(list, 'new'),
+            _tabLabel(_t.tr('partner.kdsNew'), newOrders.length),
+            newOrders,
             Theme.of(context).colorScheme.primaryContainer,
           ),
         ),
@@ -272,8 +348,8 @@ class _KdsResponsiveBody extends ConsumerWidget {
           child: _kdsColumn(
             context,
             ref,
-            'בהכנה',
-            _filterByColumn(list, 'preparing'),
+            _tabLabel(_t.tr('partner.kdsPreparing'), preparingOrders.length),
+            preparingOrders,
             Theme.of(context).colorScheme.tertiaryContainer,
           ),
         ),
@@ -281,9 +357,18 @@ class _KdsResponsiveBody extends ConsumerWidget {
           child: _kdsColumn(
             context,
             ref,
-            'מוכן',
-            _filterByColumn(list, 'ready'),
+            _tabLabel(_t.tr('partner.kdsReady'), readyOrders.length),
+            readyOrders,
             Theme.of(context).colorScheme.secondaryContainer,
+          ),
+        ),
+        Expanded(
+          child: _kdsColumn(
+            context,
+            ref,
+            _tabLabel(_t.tr('partner.kdsCancelled'), cancelledOrders.length),
+            cancelledOrders,
+            Theme.of(context).colorScheme.errorContainer,
           ),
         ),
       ],
@@ -317,7 +402,7 @@ class _KdsResponsiveBody extends ConsumerWidget {
               return Card(
                 margin: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 4),
                 child: Padding(
-                  padding: const EdgeInsets.all(8),
+                  padding: const EdgeInsetsDirectional.all(8),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
@@ -328,6 +413,9 @@ class _KdsResponsiveBody extends ConsumerWidget {
                             o.displayNumber,
                             style: Theme.of(context).textTheme.labelSmall,
                           ),
+                          const SizedBox(width: 6),
+                          // Task 3.2: elapsed-time indicator
+                          _ElapsedTimeChip(createdAt: o.createdAt),
                           const Spacer(),
                           StatusChip(status: o.status),
                         ],
@@ -342,6 +430,31 @@ class _KdsResponsiveBody extends ConsumerWidget {
                         style: Theme.of(context).textTheme.bodySmall,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
+                      ),
+                      Row(
+                        children: [
+                          Icon(
+                            o.orderType == 'pickup' ? Icons.store : Icons.delivery_dining,
+                            size: 14,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            o.orderType == 'pickup' ? _t.tr('partner.pickup') : _t.tr('partner.delivery'),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            o.paymentMethod == 'credit_card' ? Icons.credit_card : Icons.money,
+                            size: 14,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            o.paymentMethod == 'credit_card' ? _t.tr('partner.creditCard') : _t.tr('partner.cash'),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
                       ),
                       if (o.items != null)
                         ...o.items!.map((i) {
@@ -376,24 +489,22 @@ class _KdsResponsiveBody extends ConsumerWidget {
       spacing: 4,
       children: [
         Semantics(
-          label: 'הדפסת קבלה',
+          label: _t.tr('partner.printReceipt'),
           child: IconButton(
             icon: const Icon(Icons.print),
-            tooltip: 'הדפסת קבלה',
+            tooltip: _t.tr('partner.printReceipt'),
             onPressed: () async {
               final ok = await ThermalPrinterService.printOrderReceipt(
                 o,
                 restaurantName,
               );
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      ok
-                          ? PartnerSettingsStrings.printed
-                          : PartnerSettingsStrings.printFailed,
-                    ),
-                  ),
+                showCustomSnackBar(
+                  context,
+                  message: ok
+                      ? PartnerSettingsStrings.printed
+                      : PartnerSettingsStrings.printFailed,
+                  variant: ok ? SnackBarVariant.success : SnackBarVariant.error,
                 );
               }
             },
@@ -402,22 +513,32 @@ class _KdsResponsiveBody extends ConsumerWidget {
         if (o.status == 'CREATED') ...[
           FilledButton.tonal(
             onPressed: () => _showApproveWithPrepTimeDialog(context, ref, o),
-            child: const Text('אישור'),
+            child: Text(_t.tr('partner.approve')),
           ),
           OutlinedButton(
             onPressed: () async {
+              final confirmed = await showConfirmDialog(
+                context,
+                title: _t.tr('partner.rejectOrder'),
+                message: _t.tr('partner.rejectOrderConfirm', args: {'number': o.displayNumber}),
+                confirmLabel: _t.tr('partner.rejectOrder'),
+                isDestructive: true,
+              );
+              if (!confirmed) return;
               await DeliverySupabase.client
                   .from('orders')
                   .update({'status': 'REJECTED'})
                   .eq('id', o.id);
               ref.invalidate(partnerOrdersProvider);
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('ההזמנה נדחתה')),
+                showCustomSnackBar(
+                  context,
+                  message: _t.tr('partner.orderRejected'),
+                  variant: SnackBarVariant.info,
                 );
               }
             },
-            child: const Text('דחייה'),
+            child: Text(_t.tr('partner.rejectOrder')),
           ),
         ],
         if (o.status == 'CONFIRMED')
@@ -429,7 +550,7 @@ class _KdsResponsiveBody extends ConsumerWidget {
                   .eq('id', o.id);
               ref.invalidate(partnerOrdersProvider);
             },
-            child: const Text('התחל הכנה'),
+            child: Text(_t.tr('partner.startPreparing')),
           ),
         if (o.status == 'PREPARING')
           FilledButton.tonal(
@@ -440,7 +561,25 @@ class _KdsResponsiveBody extends ConsumerWidget {
                   .eq('id', o.id);
               ref.invalidate(partnerOrdersProvider);
             },
-            child: const Text('מוכן'),
+            child: Text(o.orderType == 'pickup' ? _t.tr('partner.readyForPickup') : _t.tr('partner.kdsReady')),
+          ),
+        if (o.status == 'READY_FOR_PICKUP' && o.orderType == 'pickup')
+          FilledButton.tonal(
+            onPressed: () async {
+              await DeliverySupabase.client
+                  .from('orders')
+                  .update({'status': 'DELIVERED'})
+                  .eq('id', o.id);
+              ref.invalidate(partnerOrdersProvider);
+              if (context.mounted) {
+                showCustomSnackBar(
+                  context,
+                  message: _t.tr('partner.customerPickedUp'),
+                  variant: SnackBarVariant.success,
+                );
+              }
+            },
+            child: Text(_t.tr('partner.customerPickedUpBtn')),
           ),
       ],
     );
@@ -456,16 +595,58 @@ class OrdersScreen extends ConsumerStatefulWidget {
 
 class _OrdersScreenState extends ConsumerState<OrdersScreen> {
   StreamSubscription? _realtimeSub;
+  // Track the set of known CREATED order IDs to detect truly new orders.
+  Set<String> _knownCreatedOrderIds = {};
+  bool _initialized = false;
+  // Controls the new-order banner visibility.
+  bool _showNewOrderBanner = false;
 
   @override
   void initState() {
     super.initState();
+    _startRealtimeSubscription();
+  }
+
+  Future<void> _startRealtimeSubscription() async {
+    // Task 3.3: filter realtime subscription by restaurant_id.
+    final restaurantId = await ref.read(partnerRestaurantIdProvider.future);
+    if (restaurantId == null) return;
+    if (!mounted) return;
+
     _realtimeSub = DeliverySupabase.client
         .from('orders')
         .stream(primaryKey: ['id'])
+        .eq('restaurant_id', restaurantId)
         .listen((_) {
           ref.invalidate(partnerOrdersProvider);
+          ref.read(partnerOrdersProvider.future).then((list) {
+            if (!mounted) return;
+            // Task 3.4: detect specifically CREATED-status new orders.
+            final currentCreatedIds = list
+                .where((o) => o.status == 'CREATED')
+                .map((o) => o.id)
+                .toSet();
+
+            if (_initialized) {
+              final newIds = currentCreatedIds.difference(_knownCreatedOrderIds);
+              if (newIds.isNotEmpty) {
+                // Task 3.4: haptic + banner for genuinely new CREATED orders.
+                HapticFeedback.heavyImpact();
+                SystemSound.play(SystemSoundType.alert);
+                if (mounted) {
+                  setState(() => _showNewOrderBanner = true);
+                }
+              }
+            }
+
+            _knownCreatedOrderIds = currentCreatedIds;
+            _initialized = true;
+          });
         });
+  }
+
+  void _dismissNewOrderBanner() {
+    setState(() => _showNewOrderBanner = false);
   }
 
   @override
@@ -478,25 +659,47 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
   Widget build(BuildContext context) {
     final async = ref.watch(partnerOrdersProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('הזמנות (KDS)')),
-      body: async.when(
-        data: (list) {
-          if (list.isEmpty) {
-            return EmptyState(
-              title: 'אין הזמנות',
-              subtitle: 'ההזמנות יופיעו כאן כשהן יגיעו',
-              icon: Icons.receipt_long,
-              ctaLabel: 'עבור לעורך תפריט',
-              onCtaPressed: () => context.push('/menu'),
-            );
-          }
-          return _KdsResponsiveBody(list: list);
-        },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stackTrace) => ErrorRetryState(
-          message: 'שגיאה בטעינת ההזמנות',
-          onRetry: () => ref.invalidate(partnerOrdersProvider),
-        ),
+      appBar: AppBar(title: Text(_t.tr('partner.ordersKds'))),
+      // Task 3.4: MaterialBanner for new orders.
+      body: Column(
+        children: [
+          if (_showNewOrderBanner)
+            MaterialBanner(
+              content: Text(_t.tr('partner.newOrderAlert')),
+              leading: const Icon(Icons.notifications_active),
+              actions: [
+                TextButton(
+                  onPressed: _dismissNewOrderBanner,
+                  child: Text(_t.tr('common.dismiss')),
+                ),
+              ],
+            ),
+          Expanded(
+            child: async.when(
+              data: (list) {
+                if (list.isEmpty) {
+                  return EmptyState(
+                    title: _t.tr('partner.noOrders'),
+                    subtitle: _t.tr('partner.ordersWillAppear'),
+                    icon: Icons.receipt_long,
+                    ctaLabel: _t.tr('partner.goToMenuEditor'),
+                    onCtaPressed: () => context.push('/menu'),
+                  );
+                }
+                return _KdsResponsiveBody(list: list);
+              },
+              loading: () => ListView.builder(
+                padding: const EdgeInsetsDirectional.all(16),
+                itemCount: 4,
+                itemBuilder: (context, i) => const OrderCardSkeleton(),
+              ),
+              error: (error, stackTrace) => ErrorRetryState(
+                message: _t.tr('partner.loadOrdersError'),
+                onRetry: () => ref.invalidate(partnerOrdersProvider),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

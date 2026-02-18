@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:delivery_common/delivery_common.dart';
 import 'package:delivery_ui/delivery_ui.dart';
 
+final _t = globalTranslationService;
+
 final myRestaurantForMenuProvider = FutureProvider.autoDispose((ref) async {
   final uid = currentUserId;
   if (uid == null) return null;
@@ -14,7 +16,8 @@ final myRestaurantForMenuProvider = FutureProvider.autoDispose((ref) async {
   if (res == null) return null;
   try {
     return Restaurant.fromJson(Map<String, dynamic>.from(res as Map));
-  } catch (_) {
+  } catch (e) {
+    debugPrint('partner restaurantProvider parse error: $e');
     return null;
   }
 });
@@ -39,17 +42,18 @@ class MenuEditorScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final restAsync = ref.watch(myRestaurantForMenuProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text(PartnerSettingsStrings.menu)),
+      appBar: AppBar(title: Text(PartnerSettingsStrings.menu)),
       body: restAsync.when(
         data: (rest) {
-          if (rest == null)
-            return const Center(
-              child: Text(PartnerSettingsStrings.createRestaurantFirst),
+          if (rest == null) {
+            return Center(
+              child: Text(_t.tr('partnerSettings.createRestaurantFirst')),
             );
+          }
           final groupsAsync = ref.watch(menuGroupsProvider(rest.id));
           return groupsAsync.when(
             data: (groups) => ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsetsDirectional.all(16),
               children: [
                 for (final g in groups) ...[
                   ListTile(
@@ -58,7 +62,7 @@ class MenuEditorScreen extends ConsumerWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Semantics(
-                          label: 'הוסף מנה',
+                          label: _t.tr('partnerMenu.addItem'),
                           child: IconButton(
                             icon: const Icon(Icons.add),
                             onPressed: () => _addItem(
@@ -66,19 +70,39 @@ class MenuEditorScreen extends ConsumerWidget {
                               ref,
                               rest.id,
                               g['id']?.toString() ?? '',
+                              categoryName: g['name']?.toString(),
                             ),
                           ),
                         ),
                         Semantics(
-                          label: 'מחק קטגוריה',
+                          label: _t.tr('partnerMenu.deleteCategory'),
                           child: IconButton(
                             icon: const Icon(Icons.delete),
                             onPressed: () async {
-                              await DeliverySupabase.client
-                                  .from('menu_groups')
-                                  .delete()
-                                  .eq('id', g['id']);
-                              ref.invalidate(menuGroupsProvider(rest.id));
+                              final confirmed = await showConfirmDialog(
+                                context,
+                                title: _t.tr('partnerMenu.deleteCategoryTitle'),
+                                message: _t.tr('partnerMenu.deleteCategoryConfirm', args: {'name': g['name']?.toString() ?? ''}),
+                                confirmLabel: _t.tr('common.delete'),
+                                isDestructive: true,
+                              );
+                              if (!confirmed) return;
+                              try {
+                                await DeliverySupabase.client
+                                    .from('menu_groups')
+                                    .delete()
+                                    .eq('id', g['id']);
+                                ref.invalidate(menuGroupsProvider(rest.id));
+                              } catch (e) {
+                                if (context.mounted) {
+                                  showCustomSnackBar(
+                                    context,
+                                    message: _t.tr('partnerMenu.deleteCategoryError'),
+                                    variant: SnackBarVariant.error,
+                                    duration: const Duration(seconds: 3),
+                                  );
+                                }
+                              }
                             },
                           ),
                         ),
@@ -97,21 +121,21 @@ class MenuEditorScreen extends ConsumerWidget {
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   icon: const Icon(Icons.add),
-                  label: const Text(PartnerSettingsStrings.addCategory),
+                  label: Text(PartnerSettingsStrings.addCategory),
                   onPressed: () => _addGroup(context, ref, rest.id),
                 ),
               ],
             ),
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, stackTrace) => ErrorRetryState(
-              message: 'שגיאה בטעינת התפריט',
+              message: _t.tr('partnerMenu.loadMenuError'),
               onRetry: () => ref.invalidate(menuGroupsProvider(rest.id)),
             ),
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, stackTrace) => ErrorRetryState(
-          message: 'שגיאה בטעינת התפריט',
+          message: _t.tr('partnerMenu.loadMenuError'),
           onRetry: () => ref.invalidate(myRestaurantForMenuProvider),
         ),
       ),
@@ -133,34 +157,64 @@ class MenuEditorScreen extends ConsumerWidget {
       onTap: () => _editItem(context, ref, restaurantId, groupId, item),
       title: Text(item['name'] as String? ?? ''),
       subtitle: Text(
-        '${item['price']} ₪${hasModifiers ? ' · תוספות' : ''}${isAvailable ? '' : ' · אזל'}',
+        '${formatPrice((item['price'] as num?)?.toDouble() ?? 0)}${hasModifiers ? ' · ${_t.tr("customer.menu.modifiers")}' : ''}${isAvailable ? '' : ' · ${_t.tr("customer.menu.outOfStock")}'}',
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Semantics(
-            label: isAvailable ? 'הסתר מנה מתפריט' : 'הצג מנה בתפריט',
+            label: isAvailable ? _t.tr('partnerMenu.hideItem') : _t.tr('partnerMenu.showItem'),
             child: IconButton(
               icon: Icon(isAvailable ? Icons.visibility : Icons.visibility_off),
               onPressed: () async {
-                await DeliverySupabase.client
-                    .from('menu_items')
-                    .update({'is_available': !isAvailable})
-                    .eq('id', item['id']);
-                ref.invalidate(menuGroupsProvider(restaurantId));
+                try {
+                  await DeliverySupabase.client
+                      .from('menu_items')
+                      .update({'is_available': !isAvailable})
+                      .eq('id', item['id']);
+                  ref.invalidate(menuGroupsProvider(restaurantId));
+                } catch (e) {
+                  if (context.mounted) {
+                    showCustomSnackBar(
+                      context,
+                      message: _t.tr('partnerMenu.availabilityError'),
+                      variant: SnackBarVariant.error,
+                      duration: const Duration(seconds: 3),
+                    );
+                  }
+                }
               },
             ),
           ),
           Semantics(
-            label: 'מחק מנה',
+            label: _t.tr('partnerMenu.deleteItem'),
             child: IconButton(
               icon: const Icon(Icons.delete),
               onPressed: () async {
-                await DeliverySupabase.client
-                    .from('menu_items')
-                    .delete()
-                    .eq('id', item['id']);
-                ref.invalidate(menuGroupsProvider(restaurantId));
+                final confirmed = await showConfirmDialog(
+                  context,
+                  title: _t.tr('partnerMenu.deleteItemTitle'),
+                  message: _t.tr('partnerMenu.deleteItemConfirm', args: {'name': item['name']?.toString() ?? ''}),
+                  confirmLabel: _t.tr('common.delete'),
+                  isDestructive: true,
+                );
+                if (!confirmed) return;
+                try {
+                  await DeliverySupabase.client
+                      .from('menu_items')
+                      .delete()
+                      .eq('id', item['id']);
+                  ref.invalidate(menuGroupsProvider(restaurantId));
+                } catch (e) {
+                  if (context.mounted) {
+                    showCustomSnackBar(
+                      context,
+                      message: _t.tr('partnerMenu.deleteItemError'),
+                      variant: SnackBarVariant.error,
+                      duration: const Duration(seconds: 3),
+                    );
+                  }
+                }
               },
             ),
           ),
@@ -197,18 +251,43 @@ class MenuEditorScreen extends ConsumerWidget {
         priceCtrl: priceCtrl,
         initialModifiers: modifiers,
         onSave: (updatedModifiers) async {
-          await DeliverySupabase.client
-              .from('menu_items')
-              .update({
-                'name': nameCtrl.text,
-                'price': double.tryParse(priceCtrl.text) ?? 0,
-                'modifiers': updatedModifiers.groups.isEmpty
-                    ? null
-                    : updatedModifiers.toJson(),
-              })
-              .eq('id', item['id']);
-          ref.invalidate(menuGroupsProvider(restaurantId));
-          if (ctx.mounted) Navigator.pop(ctx);
+          final n = nameCtrl.text.trim();
+          final p = double.tryParse(priceCtrl.text) ?? 0;
+          if (n.isEmpty) {
+            ScaffoldMessenger.of(ctx).showSnackBar(
+              SnackBar(content: Text(_t.tr('partnerMenu.enterItemName'))),
+            );
+            return;
+          }
+          if (p <= 0) {
+            ScaffoldMessenger.of(ctx).showSnackBar(
+              SnackBar(content: Text(_t.tr('partnerMenu.priceRequired'))),
+            );
+            return;
+          }
+          try {
+            await DeliverySupabase.client
+                .from('menu_items')
+                .update({
+                  'name': n,
+                  'price': p,
+                  'modifiers': updatedModifiers.groups.isEmpty
+                      ? null
+                      : updatedModifiers.toJson(),
+                })
+                .eq('id', item['id']);
+            ref.invalidate(menuGroupsProvider(restaurantId));
+            if (ctx.mounted) Navigator.pop(ctx);
+          } catch (e) {
+            if (ctx.mounted) {
+              showCustomSnackBar(
+                ctx,
+                message: _t.tr('partnerMenu.updateItemError'),
+                variant: SnackBarVariant.error,
+                duration: const Duration(seconds: 3),
+              );
+            }
+          }
         },
         onCancel: () => Navigator.pop(ctx),
       ),
@@ -220,29 +299,47 @@ class MenuEditorScreen extends ConsumerWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text(PartnerSettingsStrings.newCategory),
+        title: Text(PartnerSettingsStrings.newCategory),
         content: TextField(
           controller: name,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             labelText: PartnerSettingsStrings.name,
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text(PartnerSettingsStrings.cancel),
+            child: Text(PartnerSettingsStrings.cancel),
           ),
           FilledButton(
             onPressed: () async {
-              await DeliverySupabase.client.from('menu_groups').insert({
-                'restaurant_id': restaurantId,
-                'name': name.text,
-                'sort_order': 0,
-              });
-              ref.invalidate(menuGroupsProvider(restaurantId));
-              if (ctx.mounted) Navigator.pop(ctx);
+              final n = name.text.trim();
+              if (n.isEmpty) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  SnackBar(content: Text(_t.tr('partnerMenu.enterCategoryName'))),
+                );
+                return;
+              }
+              try {
+                await DeliverySupabase.client.from('menu_groups').insert({
+                  'restaurant_id': restaurantId,
+                  'name': n,
+                  'sort_order': 0,
+                });
+                ref.invalidate(menuGroupsProvider(restaurantId));
+                if (ctx.mounted) Navigator.pop(ctx);
+              } catch (e) {
+                if (ctx.mounted) {
+                  showCustomSnackBar(
+                    ctx,
+                    message: _t.tr('partnerMenu.createCategoryError'),
+                    variant: SnackBarVariant.error,
+                    duration: const Duration(seconds: 3),
+                  );
+                }
+              }
             },
-            child: const Text(PartnerSettingsStrings.add),
+            child: Text(PartnerSettingsStrings.add),
           ),
         ],
       ),
@@ -253,48 +350,93 @@ class MenuEditorScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     String restaurantId,
-    String groupId,
-  ) {
+    String groupId, {
+    String? categoryName,
+  }) {
     final name = TextEditingController();
     final price = TextEditingController();
+    final description = TextEditingController();
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text(PartnerSettingsStrings.newItem),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: name,
-              decoration: const InputDecoration(
-                labelText: PartnerSettingsStrings.name,
+        // Task 3.5: show category name in dialog title when available.
+        title: Text(
+          categoryName != null && categoryName.isNotEmpty
+              ? _t.tr('partnerMenu.newItemInCategory', args: {'category': categoryName})
+              : PartnerSettingsStrings.newItem,
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: name,
+                decoration: InputDecoration(
+                  labelText: PartnerSettingsStrings.name,
+                ),
               ),
-            ),
-            TextField(
-              controller: price,
-              decoration: const InputDecoration(
-                labelText: PartnerSettingsStrings.price,
+              TextField(
+                controller: price,
+                decoration: InputDecoration(
+                  labelText: PartnerSettingsStrings.price,
+                ),
+                keyboardType: TextInputType.number,
               ),
-              keyboardType: TextInputType.number,
-            ),
-          ],
+              // Task 3.5: description field.
+              TextField(
+                controller: description,
+                decoration: InputDecoration(
+                  labelText: _t.tr('partnerMenu.descriptionOptional'),
+                ),
+                maxLines: 2,
+                textInputAction: TextInputAction.done,
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text(PartnerSettingsStrings.cancel),
+            child: Text(PartnerSettingsStrings.cancel),
           ),
           FilledButton(
             onPressed: () async {
-              await DeliverySupabase.client.from('menu_items').insert({
-                'group_id': groupId,
-                'name': name.text,
-                'price': double.tryParse(price.text) ?? 0,
-              });
-              ref.invalidate(menuGroupsProvider(restaurantId));
-              if (ctx.mounted) Navigator.pop(ctx);
+              final n = name.text.trim();
+              final p = double.tryParse(price.text) ?? 0;
+              final d = description.text.trim();
+              if (n.isEmpty) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  SnackBar(content: Text(_t.tr('partnerMenu.enterItemName'))),
+                );
+                return;
+              }
+              if (p <= 0) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  SnackBar(content: Text(_t.tr('partnerMenu.priceRequired'))),
+                );
+                return;
+              }
+              try {
+                await DeliverySupabase.client.from('menu_items').insert({
+                  'group_id': groupId,
+                  'name': n,
+                  'price': p,
+                  if (d.isNotEmpty) 'description': d,
+                });
+                ref.invalidate(menuGroupsProvider(restaurantId));
+                if (ctx.mounted) Navigator.pop(ctx);
+              } catch (e) {
+                if (ctx.mounted) {
+                  showCustomSnackBar(
+                    ctx,
+                    message: _t.tr('partnerMenu.addItemError'),
+                    variant: SnackBarVariant.error,
+                    duration: const Duration(seconds: 3),
+                  );
+                }
+              }
             },
-            child: const Text(PartnerSettingsStrings.add),
+            child: Text(PartnerSettingsStrings.add),
           ),
         ],
       ),
@@ -346,7 +488,7 @@ class _ModifierEditorSheetState extends State<_ModifierEditorSheet> {
     final id = 'g_${DateTime.now().millisecondsSinceEpoch}';
     setState(() {
       _groups.add(
-        ModifierGroup(id: id, name: 'קבוצה חדשה', min: 0, max: 1, options: []),
+        ModifierGroup(id: id, name: _t.tr('partnerMenu.newGroup'), min: 0, max: 1, options: []),
       );
     });
   }
@@ -370,7 +512,7 @@ class _ModifierEditorSheetState extends State<_ModifierEditorSheet> {
         max: g.max,
         options: [
           ...g.options,
-          ModifierOption(id: optId, name: 'אופציה', price: 0),
+          ModifierOption(id: optId, name: _t.tr('partnerMenu.option'), price: 0),
         ],
       );
     });
@@ -410,25 +552,36 @@ class _ModifierEditorSheetState extends State<_ModifierEditorSheet> {
       initialChildSize: 0.85,
       expand: false,
       builder: (context, scrollCtrl) => Padding(
-        padding: EdgeInsets.only(
+        padding: EdgeInsetsDirectional.only(
           bottom: MediaQuery.of(context).viewInsets.bottom,
         ),
         child: SingleChildScrollView(
           controller: scrollCtrl,
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsetsDirectional.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('עריכת מנה', style: Theme.of(context).textTheme.titleLarge),
+              Center(
+                child: Container(
+                  margin: const EdgeInsetsDirectional.only(bottom: 12),
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Text(_t.tr('partnerMenu.editItem'), style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 16),
               TextField(
                 controller: widget.nameCtrl,
-                decoration: const InputDecoration(labelText: 'שם'),
+                decoration: InputDecoration(labelText: _t.tr('partnerSettings.name')),
               ),
               TextField(
                 controller: widget.priceCtrl,
-                decoration: const InputDecoration(labelText: 'מחיר'),
+                decoration: InputDecoration(labelText: _t.tr('partnerSettings.price')),
                 keyboardType: TextInputType.number,
               ),
               const SizedBox(height: 20),
@@ -436,12 +589,12 @@ class _ModifierEditorSheetState extends State<_ModifierEditorSheet> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'תוספות ואופציות',
+                    _t.tr('partnerMenu.modifiersAndOptions'),
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   TextButton.icon(
                     icon: const Icon(Icons.add),
-                    label: const Text('הוסף קבוצה'),
+                    label: Text(_t.tr('partnerMenu.addGroup')),
                     onPressed: _addGroup,
                   ),
                 ],
@@ -463,13 +616,13 @@ class _ModifierEditorSheetState extends State<_ModifierEditorSheet> {
                 children: [
                   TextButton(
                     onPressed: widget.onCancel,
-                    child: const Text('ביטול'),
+                    child: Text(_t.tr('common.cancel')),
                   ),
                   const SizedBox(width: 8),
                   FilledButton(
                     onPressed: () =>
                         widget.onSave(MenuItemModifiers(groups: _groups)),
-                    child: const Text('שמור'),
+                    child: Text(_t.tr('common.save')),
                   ),
                 ],
               ),
@@ -561,9 +714,9 @@ class _GroupEditorState extends State<_GroupEditor> {
     final g = widget.group;
     final isNarrow = MediaQuery.sizeOf(context).width < 400;
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsetsDirectional.only(bottom: 12),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsetsDirectional.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -572,7 +725,7 @@ class _GroupEditorState extends State<_GroupEditor> {
                 children: [
                   Expanded(
                     child: TextField(
-                      decoration: const InputDecoration(labelText: 'שם קבוצה'),
+                      decoration: InputDecoration(labelText: _t.tr('partnerMenu.groupName')),
                       controller: _nameCtrl,
                       onChanged: (v) => widget.onUpdate(
                         ModifierGroup(
@@ -586,7 +739,7 @@ class _GroupEditorState extends State<_GroupEditor> {
                     ),
                   ),
                   Semantics(
-                    label: 'מחק קבוצת תוספות',
+                    label: _t.tr('partnerMenu.deleteModifierGroup'),
                     child: IconButton(
                       icon: const Icon(Icons.delete),
                       onPressed: widget.onRemove,
@@ -599,7 +752,7 @@ class _GroupEditorState extends State<_GroupEditor> {
                 children: [
                   Expanded(
                     child: TextField(
-                      decoration: const InputDecoration(labelText: 'מינ'),
+                      decoration: InputDecoration(labelText: _t.tr('partnerMenu.min')),
                       controller: _minCtrl,
                       keyboardType: TextInputType.number,
                       onChanged: (v) => widget.onUpdate(
@@ -616,7 +769,7 @@ class _GroupEditorState extends State<_GroupEditor> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: TextField(
-                      decoration: const InputDecoration(labelText: 'מקס'),
+                      decoration: InputDecoration(labelText: _t.tr('partnerMenu.max')),
                       controller: _maxCtrl,
                       keyboardType: TextInputType.number,
                       onChanged: (v) => widget.onUpdate(
@@ -638,7 +791,7 @@ class _GroupEditorState extends State<_GroupEditor> {
                   Expanded(
                     flex: 2,
                     child: TextField(
-                      decoration: const InputDecoration(labelText: 'שם קבוצה'),
+                      decoration: InputDecoration(labelText: _t.tr('partnerMenu.groupName')),
                       controller: _nameCtrl,
                       onChanged: (v) => widget.onUpdate(
                         ModifierGroup(
@@ -655,7 +808,7 @@ class _GroupEditorState extends State<_GroupEditor> {
                   SizedBox(
                     width: 60,
                     child: TextField(
-                      decoration: const InputDecoration(labelText: 'מינ'),
+                      decoration: InputDecoration(labelText: _t.tr('partnerMenu.min')),
                       controller: _minCtrl,
                       keyboardType: TextInputType.number,
                       onChanged: (v) => widget.onUpdate(
@@ -673,7 +826,7 @@ class _GroupEditorState extends State<_GroupEditor> {
                   SizedBox(
                     width: 60,
                     child: TextField(
-                      decoration: const InputDecoration(labelText: 'מקס'),
+                      decoration: InputDecoration(labelText: _t.tr('partnerMenu.max')),
                       controller: _maxCtrl,
                       keyboardType: TextInputType.number,
                       onChanged: (v) => widget.onUpdate(
@@ -688,7 +841,7 @@ class _GroupEditorState extends State<_GroupEditor> {
                     ),
                   ),
                   Semantics(
-                    label: 'מחק קבוצת תוספות',
+                    label: _t.tr('partnerMenu.deleteModifierGroup'),
                     child: IconButton(
                       icon: const Icon(Icons.delete),
                       onPressed: widget.onRemove,
@@ -704,7 +857,7 @@ class _GroupEditorState extends State<_GroupEditor> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     TextField(
-                      decoration: const InputDecoration(labelText: 'אופציה'),
+                      decoration: InputDecoration(labelText: _t.tr('partnerMenu.option')),
                       controller: _optionNames[j],
                       onChanged: (v) => widget.onUpdateOption(
                         j,
@@ -720,8 +873,8 @@ class _GroupEditorState extends State<_GroupEditor> {
                       children: [
                         Expanded(
                           child: TextField(
-                            decoration: const InputDecoration(
-                              labelText: 'מחיר',
+                            decoration: InputDecoration(
+                              labelText: _t.tr('partnerSettings.price'),
                             ),
                             controller: _optionPrices[j],
                             keyboardType: TextInputType.number,
@@ -736,7 +889,7 @@ class _GroupEditorState extends State<_GroupEditor> {
                           ),
                         ),
                         Semantics(
-                          label: 'הסר אופציה',
+                          label: _t.tr('partnerMenu.removeOption'),
                           child: IconButton(
                             icon: const Icon(Icons.remove_circle_outline),
                             onPressed: () => widget.onRemoveOption(j),
@@ -751,7 +904,7 @@ class _GroupEditorState extends State<_GroupEditor> {
                   children: [
                     Expanded(
                       child: TextField(
-                        decoration: const InputDecoration(labelText: 'אופציה'),
+                        decoration: InputDecoration(labelText: _t.tr('partnerMenu.option')),
                         controller: _optionNames[j],
                         onChanged: (v) => widget.onUpdateOption(
                           j,
@@ -767,7 +920,7 @@ class _GroupEditorState extends State<_GroupEditor> {
                     SizedBox(
                       width: 70,
                       child: TextField(
-                        decoration: const InputDecoration(labelText: 'מחיר'),
+                        decoration: InputDecoration(labelText: _t.tr('partnerSettings.price')),
                         controller: _optionPrices[j],
                         keyboardType: TextInputType.number,
                         onChanged: (v) => widget.onUpdateOption(
@@ -781,7 +934,7 @@ class _GroupEditorState extends State<_GroupEditor> {
                       ),
                     ),
                     Semantics(
-                      label: 'הסר אופציה',
+                      label: _t.tr('partnerMenu.removeOption'),
                       child: IconButton(
                         icon: const Icon(Icons.remove_circle_outline),
                         onPressed: () => widget.onRemoveOption(j),
@@ -793,7 +946,7 @@ class _GroupEditorState extends State<_GroupEditor> {
             ],
             TextButton.icon(
               icon: const Icon(Icons.add, size: 18),
-              label: const Text('הוסף אופציה'),
+              label: Text(_t.tr('partnerMenu.addOption')),
               onPressed: widget.onAddOption,
             ),
           ],
