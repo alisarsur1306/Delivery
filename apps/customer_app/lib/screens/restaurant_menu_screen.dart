@@ -806,21 +806,26 @@ final _menuProvider = FutureProvider.family<Map<String, dynamic>, String>((
   ref,
   restaurantId,
 ) async {
-  final groupsRaw = await DeliverySupabase.client
-      .from('menu_groups')
-      .select('*, menu_items(*)')
-      .eq('restaurant_id', restaurantId)
-      .order('sort_order');
-  final restRaw = await DeliverySupabase.client
-      .from('restaurants')
-      .select()
-      .eq('id', restaurantId)
-      .maybeSingle();
-  if (restRaw == null) throw Exception('Restaurant not found');
-  return _parseMenu(
-    Map<String, dynamic>.from(restRaw),
-    List<dynamic>.from(groupsRaw as List),
-  );
+  try {
+    final groupsRaw = await DeliverySupabase.client
+        .from('menu_groups')
+        .select('*, menu_items(*)')
+        .eq('restaurant_id', restaurantId)
+        .order('sort_order');
+    final restRaw = await DeliverySupabase.client
+        .from('restaurants')
+        .select()
+        .eq('id', restaurantId)
+        .maybeSingle();
+    if (restRaw == null) throw Exception('Restaurant not found: $restaurantId');
+    return _parseMenu(
+      Map<String, dynamic>.from(restRaw),
+      List<dynamic>.from(groupsRaw as List),
+    );
+  } catch (e, st) {
+    debugPrint('_menuProvider error for $restaurantId: $e\n$st');
+    rethrow;
+  }
 });
 
 /// Top-selling menu item IDs for this restaurant ("הכי נמכר").
