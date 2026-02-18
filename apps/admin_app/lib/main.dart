@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:delivery_common/delivery_common.dart';
@@ -11,6 +12,7 @@ void main() async {
   final anonKey = const String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: '');
   validateSupabaseConfig(url, anonKey);
   await DeliverySupabase.init(url: url, anonKey: anonKey);
+  await initTranslations();
   final dsn = const String.fromEnvironment('SENTRY_DSN', defaultValue: '');
   if (dsn.isNotEmpty) {
     await SentryFlutter.init(
@@ -31,11 +33,19 @@ class AdminApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final locale = ref.watch(localeProvider);
+    final isRtl = rtlLanguages.contains(locale.languageCode);
     return MaterialApp.router(
       title: 'Delivery Admin',
-      locale: const Locale('he', 'IL'),
+      locale: locale,
+      supportedLocales: supportedLocales,
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       builder: (context, child) => Directionality(
-        textDirection: TextDirection.rtl,
+        textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
         child: child!,
       ),
       theme: AppTheme.getAppTheme(isDark: false, seedColor: Colors.indigo),

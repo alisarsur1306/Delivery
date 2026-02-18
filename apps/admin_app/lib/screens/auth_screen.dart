@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:delivery_common/delivery_common.dart';
+import 'package:delivery_ui/delivery_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+final _t = globalTranslationService;
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -25,6 +28,10 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _submit() async {
+    if (_password.text.length < 6) {
+      setState(() => _error = _t.tr('auth.errorInvalidCredentials'));
+      return;
+    }
     setState(() {
       _error = null;
       _loading = true;
@@ -37,84 +44,85 @@ class _AuthScreenState extends State<AuthScreen> {
       final profile = await getCurrentProfile();
       if (profile?.role != 'admin') {
         await DeliverySupabase.auth.signOut();
-        if (mounted)
+        if (mounted) {
           setState(() {
             _error = AuthStrings.adminOnly;
             _loading = false;
           });
+        }
         return;
       }
       if (mounted) context.go('/');
     } on AuthException catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _error = authErrorMessage(e.message);
           _loading = false;
         });
-    } catch (_) {
-      if (mounted)
+      }
+    } catch (e) {
+      debugPrint('admin auth sign in error: $e');
+      if (mounted) {
         setState(() {
           _error = AuthStrings.somethingWentWrong;
           _loading = false;
         });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('התחברות מנהל')),
+      appBar: AppBar(title: Text(_t.tr('auth.signIn'))),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsetsDirectional.all(24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextField(
+              TextInputField(
                 controller: _email,
-                decoration: const InputDecoration(labelText: AuthStrings.email),
+                label: AuthStrings.email,
                 keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
               ),
               const SizedBox(height: 16),
-              TextField(
+              TextInputField(
                 controller: _password,
-                decoration: InputDecoration(
-                  labelText: AuthStrings.password,
-                  suffixIcon: Semantics(
-                    label: 'הצג או הסתר סיסמה',
-                    child: IconButton(
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_off
-                            : Icons.visibility,
-                      ),
-                      onPressed: () =>
-                          setState(() => _obscurePassword = !_obscurePassword),
+                label: AuthStrings.password,
+                obscureText: _obscurePassword,
+                suffixIcon: Semantics(
+                  label: _t.tr('auth.password'),
+                  child: IconButton(
+                    icon: Icon(
+                      _obscurePassword
+                          ? Icons.visibility_off
+                          : Icons.visibility,
                     ),
+                    onPressed: () =>
+                        setState(() => _obscurePassword = !_obscurePassword),
                   ),
                 ),
-                obscureText: _obscurePassword,
               ),
               if (_error != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                  padding: const EdgeInsetsDirectional.only(top: 16),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
                   ),
                 ),
               const SizedBox(height: 24),
-              FilledButton(
-                onPressed: _loading ? null : _submit,
-                child: _loading
-                    ? const SizedBox(
-                        height: 24,
-                        width: 24,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('התחבר'),
+              LoadingButton(
+                label: AuthStrings.signInButton,
+                isLoading: _loading,
+                onPressed: _submit,
               ),
             ],
           ),

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:delivery_common/delivery_common.dart';
 import 'package:delivery_ui/delivery_ui.dart';
+
+final _t = globalTranslationService;
 
 final profilesProvider = FutureProvider.autoDispose((ref) async {
   final res = await DeliverySupabase.client
@@ -13,6 +16,33 @@ final profilesProvider = FutureProvider.autoDispose((ref) async {
       .toList();
 });
 
+final adminUserSearchProvider = StateProvider<String>((ref) => '');
+final adminUserRoleFilterProvider = StateProvider<String?>((ref) => null);
+
+final filteredProfilesProvider = Provider.autoDispose<List<Profile>>((ref) {
+  final async = ref.watch(profilesProvider);
+  final query = ref.watch(adminUserSearchProvider).trim().toLowerCase();
+  final role = ref.watch(adminUserRoleFilterProvider);
+  return async.when(
+    data: (list) {
+      var filtered = list;
+      if (role != null && role.isNotEmpty) {
+        filtered = filtered.where((p) => p.role == role).toList();
+      }
+      if (query.isNotEmpty) {
+        filtered = filtered.where((p) {
+          final name = (p.fullName ?? '').toLowerCase();
+          final id = p.id.toLowerCase();
+          return name.contains(query) || id.contains(query);
+        }).toList();
+      }
+      return filtered;
+    },
+    loading: () => [],
+    error: (e, s) => [],
+  );
+});
+
 const _roles = ['customer', 'partner', 'courier', 'admin'];
 
 class UsersScreen extends ConsumerWidget {
@@ -20,38 +50,71 @@ class UsersScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final list = ref.watch(filteredProfilesProvider);
     final async = ref.watch(profilesProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('משתמשים')),
-      body: async.when(
-        data: (list) => list.isEmpty
-            ? const EmptyState(
-                title: 'אין משתמשים',
-                subtitle: 'משתמשים יופיעו כאן לאחר הרשמה',
-                icon: Icons.people,
-              )
-            : ListView.builder(
-                padding: const EdgeInsetsDirectional.fromSTEB(0, 8, 0, 16),
-                itemCount: list.length,
-                itemBuilder: (_, i) {
-                  final p = list[i];
-                  return ListTile(
-                    title: Text(p.fullName ?? p.id),
-                    subtitle: Text('${p.role} · ${p.id.substring(0, 8)}'),
-                    trailing: Icon(
-                      Directionality.of(context) == TextDirection.rtl
-                          ? Icons.chevron_left
-                          : Icons.chevron_right,
-                    ),
-                    onTap: () => _showEditSheet(context, ref, p),
-                  );
-                },
+      appBar: AppBar(
+        title: Text(_t.tr('admin.users')),
+        actions: [
+          DropdownButton<String?>(
+            value: ref.watch(adminUserRoleFilterProvider),
+            hint: Text(AdminStrings.role),
+            items: [
+              DropdownMenuItem(value: null, child: Text(_t.tr('admin.all'))),
+              ..._roles.map((r) => DropdownMenuItem(value: r, child: Text(r))),
+            ],
+            onChanged: (v) =>
+                ref.read(adminUserRoleFilterProvider.notifier).state = v,
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.all(8),
+            child: TextField(
+              decoration: InputDecoration(
+                labelText: AdminStrings.searchPlaceholder,
+                border: const OutlineInputBorder(),
+                prefixIcon: const Icon(Icons.search),
               ),
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stackTrace) => ErrorRetryState(
-          message: 'שגיאה בטעינת המשתמשים',
-          onRetry: () => ref.invalidate(profilesProvider),
-        ),
+              onChanged: (v) =>
+                  ref.read(adminUserSearchProvider.notifier).state = v,
+            ),
+          ),
+          Expanded(
+            child: async.when(
+              data: (_) => list.isEmpty
+                  ? EmptyState(
+                      title: _t.tr('admin.noUsers'),
+                      subtitle: _t.tr('admin.usersWillAppear'),
+                      icon: Icons.people,
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsetsDirectional.fromSTEB(0, 8, 0, 16),
+                      itemCount: list.length,
+                      itemBuilder: (_, i) {
+                        final p = list[i];
+                        return ListTile(
+                          title: Text(p.fullName ?? p.id),
+                          subtitle: Text('${p.role} · ${p.id.substring(0, 8)}'),
+                          trailing: Icon(
+                            Directionality.of(context) == TextDirection.rtl
+                                ? Icons.chevron_left
+                                : Icons.chevron_right,
+                          ),
+                          onTap: () => _showEditSheet(context, ref, p),
+                        );
+                      },
+                    ),
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (error, stackTrace) => ErrorRetryState(
+                message: _t.tr('admin.loadUsersError'),
+                onRetry: () => ref.invalidate(profilesProvider),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -61,7 +124,7 @@ class UsersScreen extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       builder: (ctx) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+        padding: EdgeInsetsDirectional.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
         child: _UserEditSheet(
           profile: p,
           onSaved: () => ref.invalidate(profilesProvider),
@@ -100,6 +163,33 @@ class _UserEditSheetState extends State<_UserEditSheet> {
   }
 
   Future<void> _save() async {
+    if (widget.profile.role == 'partner' && _role != 'partner') {
+      final restaurantsRes = await DeliverySupabase.client
+          .from('restaurants')
+          .select('id')
+          .eq('partner_id', widget.profile.id);
+      final hasRestaurant = (restaurantsRes as List).isNotEmpty;
+      if (hasRestaurant && mounted) {
+        final confirm = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(_t.tr('admin.updateStatus')),
+            content: Text(_t.tr('admin.assignCourierPrompt')),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(_t.tr('common.cancel')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(_t.tr('common.confirm')),
+              ),
+            ],
+          ),
+        );
+        if (confirm != true) return;
+      }
+    }
     setState(() => _saving = true);
     try {
       await DeliverySupabase.client
@@ -116,10 +206,11 @@ class _UserEditSheetState extends State<_UserEditSheet> {
         Navigator.pop(context);
       }
     } catch (e) {
+      debugPrint('Error saving user: $e');
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('שגיאה: $e')));
+        ).showSnackBar(SnackBar(content: Text(AdminStrings.saveError)));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -129,12 +220,12 @@ class _UserEditSheetState extends State<_UserEditSheet> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsetsDirectional.all(16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('עריכת משתמש', style: Theme.of(context).textTheme.titleLarge),
+          Text(AdminStrings.editUser, style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 16),
           Text(
             widget.profile.id.substring(0, 8),
@@ -142,12 +233,12 @@ class _UserEditSheetState extends State<_UserEditSheet> {
           ),
           TextField(
             controller: _nameCtrl,
-            decoration: const InputDecoration(labelText: 'שם מלא'),
+            decoration: InputDecoration(labelText: AdminStrings.fullName),
           ),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
             initialValue: _role,
-            decoration: const InputDecoration(labelText: 'תפקיד'),
+            decoration: InputDecoration(labelText: AdminStrings.role),
             items: _roles
                 .map((r) => DropdownMenuItem(value: r, child: Text(r)))
                 .toList(),
@@ -161,7 +252,7 @@ class _UserEditSheetState extends State<_UserEditSheet> {
             children: [
               TextButton(
                 onPressed: _saving ? null : () => Navigator.pop(context),
-                child: const Text('ביטול'),
+                child: Text(_t.tr('common.cancel')),
               ),
               const SizedBox(width: 8),
               FilledButton(
@@ -172,7 +263,7 @@ class _UserEditSheetState extends State<_UserEditSheet> {
                         height: 20,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Text('שמור'),
+                    : Text(_t.tr('common.save')),
               ),
             ],
           ),

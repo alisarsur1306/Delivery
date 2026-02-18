@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:delivery_common/delivery_common.dart';
 import 'package:delivery_ui/delivery_ui.dart';
 
+final _t = globalTranslationService;
+
 final adminPromoCodesProvider = FutureProvider.autoDispose((ref) async {
   final res = await DeliverySupabase.client
       .from('promo_codes')
@@ -20,54 +22,54 @@ class PromoScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(adminPromoCodesProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('קודי הנחה')),
+      appBar: AppBar(title: Text(_t.tr('admin.promos'))),
       body: async.when(
         data: (list) {
           if (list.isEmpty) {
-            return const EmptyState(
-              title: 'אין קודי הנחה',
-              subtitle: 'הוסף קוד הנחה באמצעות הכפתור למטה',
+            return EmptyState(
+              title: _t.tr('admin.noPromos'),
+              subtitle: _t.tr('admin.promosWillAppear'),
               icon: Icons.local_offer,
             );
           }
           return ListView.builder(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsetsDirectional.all(16),
             itemCount: list.length,
             itemBuilder: (context, i) {
               final p = list[i];
               final valueStr = p.discountType == 'percent'
                   ? '${p.value}%'
-                  : '${p.value.toStringAsFixed(0)} ₪';
+                  : formatPrice(p.value);
               final validStr = p.validUntil != null
-                  ? 'עד ${p.validUntil!.toLocal().toString().substring(0, 10)}'
-                  : 'ללא תפוגה';
+                  ? '${_t.tr("admin.validUntil")} ${p.validUntil!.toLocal().toString().substring(0, 10)}'
+                  : AdminStrings.noExpiration;
               return Card(
-                margin: const EdgeInsets.only(bottom: 8),
+                margin: const EdgeInsetsDirectional.only(bottom: 8),
                 child: ListTile(
                   title: Text(
                     p.code,
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                   subtitle: Text(
-                    '$valueStr · $validStr${p.usageLimit != null ? ' · מגבלה: ${p.usageLimit}' : ''}',
+                    '$valueStr · $validStr${p.usageLimit != null ? ' · ${p.usageLimit}' : ''}',
                   ),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Semantics(
-                        label: 'עריכה',
+                        label: AdminStrings.edit,
                         child: IconButton(
                           icon: const Icon(Icons.edit),
                           onPressed: () => _showEditSheet(context, ref, p),
-                          tooltip: 'עריכה',
+                          tooltip: AdminStrings.edit,
                         ),
                       ),
                       Semantics(
-                        label: 'מחיקה',
+                        label: _t.tr('common.delete'),
                         child: IconButton(
                           icon: const Icon(Icons.delete),
                           onPressed: () => _delete(context, ref, p),
-                          tooltip: 'מחיקה',
+                          tooltip: _t.tr('common.delete'),
                         ),
                       ),
                     ],
@@ -80,12 +82,12 @@ class PromoScreen extends ConsumerWidget {
         },
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, stackTrace) => ErrorRetryState(
-          message: 'שגיאה בטעינת קודי ההנחה',
+          message: _t.tr('admin.loadPromosError'),
           onRetry: () => ref.invalidate(adminPromoCodesProvider),
         ),
       ),
       floatingActionButton: Semantics(
-        label: 'הוסף קוד הנחה',
+        label: _t.tr('admin.addPromo'),
         child: FloatingActionButton(
           onPressed: () => _showEditSheet(context, ref, null),
           child: const Icon(Icons.add),
@@ -99,7 +101,7 @@ class PromoScreen extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       builder: (ctx) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+        padding: EdgeInsetsDirectional.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
         child: _PromoEditSheet(
           promo: promo,
           onSaved: () => ref.invalidate(adminPromoCodesProvider),
@@ -112,16 +114,16 @@ class PromoScreen extends ConsumerWidget {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('מחיקת קוד'),
-        content: Text('למחוק את הקוד "${p.code}"?'),
+        title: Text(_t.tr('admin.deletePromo')),
+        content: Text(_t.tr('admin.deletePromoConfirm', args: {'code': p.code})),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('ביטול'),
+            child: Text(_t.tr('common.cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('מחק'),
+            child: Text(_t.tr('common.delete')),
           ),
         ],
       ),
@@ -129,12 +131,15 @@ class PromoScreen extends ConsumerWidget {
     if (confirm != true || !context.mounted) return;
     try {
       await DeliverySupabase.client.from('promo_codes').delete().eq('id', p.id);
-      if (context.mounted) ref.invalidate(adminPromoCodesProvider);
+      if (context.mounted) {
+        ref.invalidate(adminPromoCodesProvider);
+      }
     } catch (e) {
+      debugPrint('Error deleting promo: $e');
       if (context.mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('שגיאה: $e')));
+        ).showSnackBar(SnackBar(content: Text(AdminStrings.saveError)));
       }
     }
   }
@@ -153,9 +158,9 @@ class _PromoEditSheet extends StatefulWidget {
 class _PromoEditSheetState extends State<_PromoEditSheet> {
   late TextEditingController _codeCtrl;
   late TextEditingController _valueCtrl;
-  late TextEditingController _validUntilCtrl;
   late TextEditingController _usageLimitCtrl;
   late String _discountType;
+  DateTime? _validUntil;
   bool _saving = false;
 
   @override
@@ -164,15 +169,7 @@ class _PromoEditSheetState extends State<_PromoEditSheet> {
     final p = widget.promo;
     _codeCtrl = TextEditingController(text: p?.code ?? '');
     _valueCtrl = TextEditingController(text: p?.value.toString() ?? '');
-    _validUntilCtrl = TextEditingController(
-      text: p?.validUntil != null
-          ? p!.validUntil!
-                .toLocal()
-                .toString()
-                .substring(0, 16)
-                .replaceFirst('T', ' ')
-          : '',
-    );
+    _validUntil = p?.validUntil?.toLocal();
     _usageLimitCtrl = TextEditingController(
       text: p?.usageLimit?.toString() ?? '',
     );
@@ -183,7 +180,6 @@ class _PromoEditSheetState extends State<_PromoEditSheet> {
   void dispose() {
     _codeCtrl.dispose();
     _valueCtrl.dispose();
-    _validUntilCtrl.dispose();
     _usageLimitCtrl.dispose();
     super.dispose();
   }
@@ -193,29 +189,25 @@ class _PromoEditSheetState extends State<_PromoEditSheet> {
     if (code.isEmpty) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('יש להזין קוד')));
+      ).showSnackBar(SnackBar(content: Text(_t.tr('admin.promoCode'))));
       return;
     }
     final value = double.tryParse(_valueCtrl.text);
     if (value == null || value <= 0) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('ערך לא תקין')));
+      ).showSnackBar(SnackBar(content: Text(_t.tr('admin.discountValue'))));
       return;
     }
     if (_discountType == 'percent' && value > 100) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('אחוז לא יכול לעבור 100')));
+      ).showSnackBar(SnackBar(content: Text(_t.tr('admin.percentage'))));
       return;
     }
     setState(() => _saving = true);
     try {
-      DateTime? validUntil;
-      final validStr = _validUntilCtrl.text.trim();
-      if (validStr.isNotEmpty) {
-        validUntil = DateTime.tryParse(validStr.replaceFirst(' ', 'T'));
-      }
+      final validUntil = _validUntil?.toUtc();
       final usageLimit = int.tryParse(_usageLimitCtrl.text);
       final data = {
         'code': code,
@@ -237,10 +229,11 @@ class _PromoEditSheetState extends State<_PromoEditSheet> {
         Navigator.pop(context);
       }
     } catch (e) {
+      debugPrint('Error saving promo: $e');
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('שגיאה: $e')));
+        ).showSnackBar(SnackBar(content: Text(AdminStrings.saveError)));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -250,29 +243,35 @@ class _PromoEditSheetState extends State<_PromoEditSheet> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsetsDirectional.all(16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            widget.promo != null ? 'עריכת קוד הנחה' : 'הוספת קוד הנחה',
+            widget.promo != null ? _t.tr('admin.promos') : _t.tr('admin.addPromo'),
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 16),
           TextField(
             controller: _codeCtrl,
-            decoration: const InputDecoration(labelText: 'קוד'),
+            decoration: InputDecoration(labelText: _t.tr('admin.promoCode')),
             textCapitalization: TextCapitalization.characters,
             enabled: widget.promo == null,
           ),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
             initialValue: _discountType,
-            decoration: const InputDecoration(labelText: 'סוג הנחה'),
-            items: const [
-              DropdownMenuItem(value: 'fixed', child: Text('סכום קבוע (₪)')),
-              DropdownMenuItem(value: 'percent', child: Text('אחוז (%)')),
+            decoration: InputDecoration(labelText: _t.tr('admin.discountType')),
+            items: [
+              DropdownMenuItem(
+                value: 'fixed',
+                child: Text('${_t.tr("admin.fixed")} (${_t.tr("common.shekel")})'),
+              ),
+              DropdownMenuItem(
+                value: 'percent',
+                child: Text('${_t.tr("admin.percentage")} (%)'),
+              ),
             ],
             onChanged: (v) {
               if (v != null) setState(() => _discountType = v);
@@ -281,20 +280,22 @@ class _PromoEditSheetState extends State<_PromoEditSheet> {
           TextField(
             controller: _valueCtrl,
             decoration: InputDecoration(
-              labelText: _discountType == 'percent' ? 'ערך (%)' : 'ערך (₪)',
+              labelText: _discountType == 'percent'
+                  ? '${_t.tr("admin.discountValue")} (%)'
+                  : '${_t.tr("admin.discountValue")} (${_t.tr("common.shekel")})',
             ),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
           ),
-          TextField(
-            controller: _validUntilCtrl,
-            decoration: const InputDecoration(
-              labelText: 'תוקף עד (YYYY-MM-DD HH:MM)',
-            ),
+          DateTimePickerField(
+            label: _t.tr('admin.validUntil'),
+            value: _validUntil,
+            onChanged: (v) => setState(() => _validUntil = v),
+            minDate: DateTime.now(),
           ),
           TextField(
             controller: _usageLimitCtrl,
-            decoration: const InputDecoration(
-              labelText: 'מגבלת שימושים (ריק = ללא מגבלה)',
+            decoration: InputDecoration(
+              labelText: AdminStrings.usageLimit,
             ),
             keyboardType: TextInputType.number,
           ),
@@ -304,7 +305,7 @@ class _PromoEditSheetState extends State<_PromoEditSheet> {
             children: [
               TextButton(
                 onPressed: _saving ? null : () => Navigator.pop(context),
-                child: const Text('ביטול'),
+                child: Text(_t.tr('common.cancel')),
               ),
               const SizedBox(width: 8),
               FilledButton(
@@ -315,7 +316,7 @@ class _PromoEditSheetState extends State<_PromoEditSheet> {
                         height: 20,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Text('שמור'),
+                    : Text(_t.tr('common.save')),
               ),
             ],
           ),

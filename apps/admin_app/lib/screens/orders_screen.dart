@@ -5,35 +5,79 @@ import 'package:flutter_riverpod/legacy.dart';
 import 'package:delivery_common/delivery_common.dart';
 import 'package:delivery_ui/delivery_ui.dart';
 
-const _activeStatuses = [
-  'CREATED',
-  'CONFIRMED',
-  'REJECTED',
-  'PREPARING',
-  'READY_FOR_PICKUP',
-  'OUT_FOR_DELIVERY',
-  'DELIVERED',
-];
+final _t = globalTranslationService;
+
+/// All order statuses for filter dropdown — uses shared constant from models.
+const _activeStatuses = orderStatusFlow;
 
 final adminOrdersFilterProvider = StateProvider<String?>((ref) => null);
+final adminOrderTypeFilterProvider = StateProvider<String?>((ref) => null);
+final adminOrdersDateFromProvider = StateProvider<DateTime?>((ref) => null);
+final adminOrdersDateToProvider = StateProvider<DateTime?>((ref) => null);
+final adminOrdersRestaurantFilterProvider = StateProvider<String?>((ref) => null);
+final adminOrdersPaymentFilterProvider = StateProvider<String?>((ref) => null);
+final adminOrdersMinTotalProvider = StateProvider<double?>((ref) => null);
+final adminOrdersMaxTotalProvider = StateProvider<double?>((ref) => null);
+
+final adminRestaurantsListProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
+  final res = await DeliverySupabase.client.from('restaurants').select('id, name').order('name');
+  return (res as List).cast<Map<String, dynamic>>();
+});
 
 final adminCouriersProvider = FutureProvider.autoDispose((ref) async {
   final res = await DeliverySupabase.client
       .from('profiles')
-      .select('id, full_name')
+      .select('id, full_name, is_online')
       .eq('role', 'courier')
       .order('full_name');
-  return (res as List).cast<Map<String, dynamic>>();
+  final list = (res as List).cast<Map<String, dynamic>>();
+  // Sort: online couriers first
+  list.sort((a, b) {
+    final aOnline = a['is_online'] == true;
+    final bOnline = b['is_online'] == true;
+    if (aOnline != bOnline) return aOnline ? -1 : 1;
+    return 0;
+  });
+  return list;
 });
 
 final adminOrdersProvider = FutureProvider.autoDispose((ref) async {
   final statusFilter = ref.watch(adminOrdersFilterProvider);
-  final base = DeliverySupabase.client
+  final typeFilter = ref.watch(adminOrderTypeFilterProvider);
+  final dateFrom = ref.watch(adminOrdersDateFromProvider);
+  final dateTo = ref.watch(adminOrdersDateToProvider);
+  final restaurantId = ref.watch(adminOrdersRestaurantFilterProvider);
+  final paymentMethod = ref.watch(adminOrdersPaymentFilterProvider);
+  final minTotal = ref.watch(adminOrdersMinTotalProvider);
+  final maxTotal = ref.watch(adminOrdersMaxTotalProvider);
+  var query = DeliverySupabase.client
       .from('orders')
       .select('*, restaurants(id, name), order_items(*, menu_items(name))');
-  final query = (statusFilter != null && statusFilter.isNotEmpty)
-      ? base.eq('status', statusFilter)
-      : base;
+  if (statusFilter != null && statusFilter.isNotEmpty) {
+    query = query.eq('status', statusFilter);
+  }
+  if (typeFilter != null && typeFilter.isNotEmpty) {
+    query = query.eq('order_type', typeFilter);
+  }
+  if (dateFrom != null) {
+    query = query.gte('created_at', dateFrom.toUtc().toIso8601String());
+  }
+  if (dateTo != null) {
+    final end = DateTime(dateTo.year, dateTo.month, dateTo.day, 23, 59, 59);
+    query = query.lte('created_at', end.toUtc().toIso8601String());
+  }
+  if (restaurantId != null && restaurantId.isNotEmpty) {
+    query = query.eq('restaurant_id', restaurantId);
+  }
+  if (paymentMethod != null && paymentMethod.isNotEmpty) {
+    query = query.eq('payment_method', paymentMethod);
+  }
+  if (minTotal != null) {
+    query = query.gte('total', minTotal);
+  }
+  if (maxTotal != null) {
+    query = query.lte('total', maxTotal);
+  }
   final res = await query.order('created_at', ascending: false);
   return (res as List)
       .map((e) => Order.fromJson(Map<String, dynamic>.from(e)))
@@ -68,14 +112,18 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
       ref.invalidate(adminOrdersProvider);
       if (context.mounted) {
         Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('הוקצו ${orderIds.length} הזמנות לשליח')),
+        showCustomSnackBar(
+          context,
+          message: _t.tr('admin.courierAssigned'),
+          variant: SnackBarVariant.success,
         );
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('שגיאה: $e')),
+        showCustomSnackBar(
+          context,
+          message: _t.tr('admin.assignError'),
+          variant: SnackBarVariant.error,
         );
       }
     }
@@ -84,8 +132,10 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
   void _showBulkAssignCourier(BuildContext context, WidgetRef ref) {
     final orderIds = _selectedOrderIds.toList();
     if (orderIds.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('אין הזמנות נבחרות')),
+      showCustomSnackBar(
+        context,
+        message: _t.tr('admin.noOrders'),
+        variant: SnackBarVariant.info,
       );
       return;
     }
@@ -93,8 +143,10 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
     final couriers = couriersAsync.value ?? [];
     final list = couriers.cast<Map<String, dynamic>>();
     if (list.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('אין שליחים במערכת')),
+      showCustomSnackBar(
+        context,
+        message: _t.tr('admin.assignCourierPrompt'),
+        variant: SnackBarVariant.info,
       );
       return;
     }
@@ -108,11 +160,26 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
           final courierId = c['id'] as String?;
           final name =
               c['full_name'] as String? ?? courierId?.substring(0, 8) ?? '';
+          final isOnline = c['is_online'] == true;
           return ListTile(
+            leading: Icon(
+              Icons.circle,
+              size: 12,
+              color: isOnline ? Colors.green : Colors.grey,
+            ),
             title: Text(name),
-            subtitle: Text(courierId?.substring(0, 8) ?? ''),
-            onTap: () {
-              if (courierId != null) {
+            subtitle: Text(
+              '${courierId?.substring(0, 8) ?? ''} · ${isOnline ? AdminStrings.online : AdminStrings.offline}',
+            ),
+            onTap: () async {
+              if (courierId == null) return;
+              final confirmed = await showConfirmDialog(
+                ctx,
+                title: AdminStrings.assignCourier,
+                message: _t.tr('admin.assignCourierPrompt'),
+                confirmLabel: AdminStrings.assignCourier,
+              );
+              if (confirmed && context.mounted) {
                 _bulkAssignCourier(context, ref, orderIds, courierId);
               }
             },
@@ -133,6 +200,160 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
         });
   }
 
+  Future<void> _showOrdersFilterSheet(BuildContext context, WidgetRef ref) async {
+    final restaurants = await ref.read(adminRestaurantsListProvider.future);
+    if (!context.mounted) return;
+    final dateFrom = ref.read(adminOrdersDateFromProvider);
+    final dateTo = ref.read(adminOrdersDateToProvider);
+    final minCtrl = TextEditingController(
+      text: ref.read(adminOrdersMinTotalProvider)?.toString(),
+    );
+    final maxCtrl = TextEditingController(
+      text: ref.read(adminOrdersMaxTotalProvider)?.toString(),
+    );
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(_t.tr('admin.filterByStatus'), style: Theme.of(ctx).textTheme.titleMedium),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () async {
+                        final d = await showDatePicker(
+                          context: ctx,
+                          initialDate: dateFrom ?? DateTime.now(),
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime.now().add(const Duration(days: 365)),
+                        );
+                        if (d != null) {
+                          ref.read(adminOrdersDateFromProvider.notifier).state = d;
+                        }
+                      },
+                      child: Text(
+                        dateFrom != null
+                            ? '${dateFrom.day}/${dateFrom.month}/${dateFrom.year}'
+                            : AdminStrings.fromDate,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () async {
+                        final d = await showDatePicker(
+                          context: ctx,
+                          initialDate: dateTo ?? DateTime.now(),
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime.now().add(const Duration(days: 365)),
+                        );
+                        if (d != null) {
+                          ref.read(adminOrdersDateToProvider.notifier).state = d;
+                        }
+                      },
+                      child: Text(
+                        dateTo != null
+                            ? '${dateTo.day}/${dateTo.month}/${dateTo.year}'
+                            : AdminStrings.toDate,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String?>(
+                initialValue: ref.read(adminOrdersRestaurantFilterProvider),
+                decoration: InputDecoration(labelText: _t.tr('admin.restaurants')),
+                items: [
+                  DropdownMenuItem(value: null, child: Text(_t.tr('admin.all'))),
+                  ...restaurants.map(
+                    (r) => DropdownMenuItem(
+                      value: r['id'] as String?,
+                      child: Text(r['name'] as String? ?? ''),
+                    ),
+                  ),
+                ],
+                onChanged: (v) =>
+                    ref.read(adminOrdersRestaurantFilterProvider.notifier).state = v,
+              ),
+              DropdownButtonFormField<String?>(
+                initialValue: ref.read(adminOrdersPaymentFilterProvider),
+                decoration: InputDecoration(labelText: AdminStrings.paymentMethod),
+                items: [
+                  DropdownMenuItem(value: null, child: Text(_t.tr('admin.all'))),
+                  DropdownMenuItem(value: 'cash', child: Text(_t.tr('common.cash'))),
+                  DropdownMenuItem(value: 'credit_card', child: Text(_t.tr('common.creditCard'))),
+                ],
+                onChanged: (v) =>
+                    ref.read(adminOrdersPaymentFilterProvider.notifier).state = v,
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: minCtrl,
+                      decoration: InputDecoration(
+                        labelText: '${AdminStrings.minTotal} ${_t.tr("common.shekel")}',
+                      ),
+                      keyboardType: TextInputType.number,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: maxCtrl,
+                      decoration: InputDecoration(
+                        labelText: '${AdminStrings.maxTotal} ${_t.tr("common.shekel")}',
+                      ),
+                      keyboardType: TextInputType.number,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () {
+                      ref.read(adminOrdersDateFromProvider.notifier).state = null;
+                      ref.read(adminOrdersDateToProvider.notifier).state = null;
+                      ref.read(adminOrdersRestaurantFilterProvider.notifier).state = null;
+                      ref.read(adminOrdersPaymentFilterProvider.notifier).state = null;
+                      ref.read(adminOrdersMinTotalProvider.notifier).state = null;
+                      ref.read(adminOrdersMaxTotalProvider.notifier).state = null;
+                      Navigator.pop(ctx);
+                    },
+                    child: Text(AdminStrings.clearFilters),
+                  ),
+                  FilledButton(
+                    onPressed: () {
+                      final min = double.tryParse(minCtrl.text);
+                      final max = double.tryParse(maxCtrl.text);
+                      ref.read(adminOrdersMinTotalProvider.notifier).state = min;
+                      ref.read(adminOrdersMaxTotalProvider.notifier).state = max;
+                      Navigator.pop(ctx);
+                    },
+                    child: Text(_t.tr('common.save')),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _realtimeSub?.cancel();
@@ -146,13 +367,13 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
     final statusFilter = ref.watch(adminOrdersFilterProvider);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('כל המשלוחים'),
+        title: Text(_t.tr('admin.allDeliveries')),
         actions: [
           if (list.isNotEmpty) ...[
             Semantics(
               label: _selectedOrderIds.length == list.length
-                  ? 'בטל בחירת הכל'
-                  : 'בחר הכל',
+                  ? AdminStrings.deselectAll
+                  : AdminStrings.selectAll,
               child: TextButton(
                 onPressed: () {
                   setState(() {
@@ -164,24 +385,26 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
                   });
                 },
                 child: Text(
-                  _selectedOrderIds.length == list.length ? 'בטל הכל' : 'בחר הכל',
+                  _selectedOrderIds.length == list.length
+                      ? AdminStrings.deselectAll
+                      : AdminStrings.selectAll,
                 ),
               ),
             ),
             if (_selectedOrderIds.isNotEmpty)
               Semantics(
-                label: 'הקצה שליח להזמנות הנבחרות',
+                label: _t.tr('admin.assignCourier'),
                 child: FilledButton(
                   onPressed: () => _showBulkAssignCourier(context, ref),
-                  child: Text('הקצה שליח (${_selectedOrderIds.length})'),
+                  child: Text('${_t.tr("admin.assignCourier")} (${_selectedOrderIds.length})'),
                 ),
               ),
           ],
           DropdownButton<String?>(
             value: statusFilter,
-            hint: const Text('סטטוס'),
+            hint: Text(_t.tr('admin.status')),
             items: [
-              const DropdownMenuItem(value: null, child: Text('הכל')),
+              DropdownMenuItem(value: null, child: Text(_t.tr('admin.all'))),
               ..._activeStatuses.map(
                 (s) => DropdownMenuItem(
                   value: s,
@@ -192,13 +415,29 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
             onChanged: (v) =>
                 ref.read(adminOrdersFilterProvider.notifier).state = v,
           ),
+          DropdownButton<String?>(
+            value: ref.watch(adminOrderTypeFilterProvider),
+            hint: Text(_t.tr('common.deliveryLabel')),
+            items: [
+              DropdownMenuItem(value: null, child: Text(_t.tr('admin.all'))),
+              DropdownMenuItem(value: 'delivery', child: Text(_t.tr('common.deliveryLabel'))),
+              DropdownMenuItem(value: 'pickup', child: Text(_t.tr('common.pickup'))),
+            ],
+            onChanged: (v) =>
+                ref.read(adminOrderTypeFilterProvider.notifier).state = v,
+          ),
+          IconButton(
+            icon: const Icon(Icons.filter_list),
+            tooltip: _t.tr('admin.filterByStatus'),
+            onPressed: () => _showOrdersFilterSheet(context, ref),
+          ),
         ],
       ),
       body: async.when(
         data: (list) => list.isEmpty
-            ? const EmptyState(
-                title: 'אין הזמנות',
-                subtitle: 'הזמנות יופיעו כאן',
+            ? EmptyState(
+                title: _t.tr('admin.noOrders'),
+                subtitle: _t.tr('admin.ordersWillAppear'),
                 icon: Icons.local_shipping,
               )
             : ListView.builder(
@@ -208,9 +447,8 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
                   final isSelected = _selectedOrderIds.contains(o.id);
                   return ListTile(
                     leading: Semantics(
-                      label: isSelected
-                          ? 'בטל בחירת הזמנה'
-                          : 'בחר הזמנה',
+                      label: '${isSelected ? AdminStrings.deselectAll : AdminStrings.selectAll} ${o.displayNumber}',
+                      excludeSemantics: true,
                       child: Checkbox(
                         value: isSelected,
                         onChanged: (_) {
@@ -230,26 +468,56 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
                       overflow: TextOverflow.ellipsis,
                     ),
                     subtitle: Text(
-                      '${o.customerName ?? o.customerId.substring(0, 8)} · ${orderStatusLabel(o.status)} · ${o.total} ₪ · ${o.deliveryAddress}',
+                      '${o.customerName ?? o.customerId.substring(0, 8)} · ${orderStatusLabel(o.status)} · ${formatPrice(o.total)} · ${o.orderType == 'pickup' ? _t.tr("common.pickup") : _t.tr("common.deliveryLabel")} · ${o.paymentMethod == 'credit_card' ? _t.tr("common.creditCard") : _t.tr("common.cash")}',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    trailing: Icon(
-                      Directionality.of(context) == TextDirection.rtl
-                          ? Icons.chevron_left
-                          : Icons.chevron_right,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _formatOrderAge(o.createdAt),
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Directionality.of(context) == TextDirection.rtl
+                              ? Icons.chevron_left
+                              : Icons.chevron_right,
+                        ),
+                      ],
                     ),
                     onTap: () => _showOrderDetails(context, ref, o),
                   );
                 },
               ),
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => ListView.builder(
+          padding: const EdgeInsetsDirectional.all(16),
+          itemCount: 6,
+          itemBuilder: (context, i) => const OrderCardSkeleton(),
+        ),
         error: (error, stackTrace) => ErrorRetryState(
-          message: 'שגיאה בטעינת ההזמנות',
+          message: _t.tr('admin.loadOrdersError'),
           onRetry: () => ref.invalidate(adminOrdersProvider),
         ),
       ),
     );
+  }
+
+  String _formatOrderAge(DateTime? createdAt) {
+    if (createdAt == null) return '';
+    final now = DateTime.now();
+    final diff = now.difference(createdAt.toLocal());
+    if (diff.inMinutes < 60) {
+      return '${diff.inMinutes} דק׳';
+    } else if (diff.inHours < 24) {
+      return '${diff.inHours} שע׳';
+    } else {
+      final local = createdAt.toLocal();
+      return '${local.day}/${local.month}';
+    }
   }
 
   void _showOrderDetails(BuildContext context, WidgetRef ref, Order o) {
@@ -261,7 +529,7 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
         expand: false,
         builder: (context, scrollCtrl) => SingleChildScrollView(
           controller: scrollCtrl,
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsetsDirectional.all(16),
           child: Consumer(
             builder: (context, ref, child) => _OrderDetailsSheet(
               order: o,
@@ -301,15 +569,28 @@ class _OrderDetailsSheet extends ConsumerWidget {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
+        showCustomSnackBar(
           context,
-        ).showSnackBar(SnackBar(content: Text('שגיאה: $e')));
+          message: _t.tr('admin.assignError'),
+          variant: SnackBarVariant.error,
+        );
       }
     }
   }
 
-  Future<void> _updateStatus(BuildContext context, String newStatus) =>
-      _updateOrder(context, {'status': newStatus});
+  Future<void> _updateStatus(BuildContext context, String newStatus) async {
+    if (!validNextStatuses(order.status).contains(newStatus)) {
+      if (context.mounted) {
+        showCustomSnackBar(
+          context,
+          message: _t.tr('admin.invalidStatusTransition'),
+          variant: SnackBarVariant.error,
+        );
+      }
+      return;
+    }
+    await _updateOrder(context, {'status': newStatus});
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef sheetRef) {
@@ -338,20 +619,34 @@ class _OrderDetailsSheet extends ConsumerWidget {
         ),
         if ((order.customerName ?? '').isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 4),
+            padding: const EdgeInsetsDirectional.only(top: 4),
             child: Text(
-              'לקוח: ${order.customerName}',
+              '${_t.tr("admin.users")}: ${order.customerName}',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
           ),
+        Padding(
+          padding: const EdgeInsetsDirectional.only(top: 4),
+          child: Row(
+            children: [
+              Icon(order.orderType == 'pickup' ? Icons.store : Icons.delivery_dining, size: 16),
+              const SizedBox(width: 4),
+              Text(order.orderType == 'pickup' ? _t.tr('common.pickup') : _t.tr('common.deliveryLabel')),
+              const SizedBox(width: 16),
+              Icon(order.paymentMethod == 'credit_card' ? Icons.credit_card : Icons.money, size: 16),
+              const SizedBox(width: 4),
+              Text(order.paymentMethod == 'credit_card' ? _t.tr('common.creditCard') : _t.tr('common.cash')),
+            ],
+          ),
+        ),
         const SizedBox(height: 12),
         _EditableSection(
-          label: 'כתובת',
+          label: _t.tr('common.deliveryLabel'),
           value: order.deliveryAddress,
           onSave: (v) => _updateOrder(context, {'delivery_address': v}),
         ),
         _EditableSection(
-          label: 'הערות',
+          label: _t.tr('common.items'),
           value: order.deliveryNotes ?? '',
           onSave: (v) =>
               _updateOrder(context, {'delivery_notes': v.isEmpty ? null : v}),
@@ -371,16 +666,16 @@ class _OrderDetailsSheet extends ConsumerWidget {
           ...order.items!.map((i) {
             final mods = formatOrderItemModifiersForDisplay(i.modifiers);
             return Padding(
-              padding: const EdgeInsets.only(bottom: 4),
+              padding: const EdgeInsetsDirectional.only(bottom: 4),
               child: Text(
-                '${i.quantity}x ${i.menuItem?.name ?? ''}${mods.isNotEmpty ? ' ($mods)' : ''} @ ${i.priceSnapshot.toStringAsFixed(0)} ₪',
+                '${i.quantity}x ${i.menuItem?.name ?? ''}${mods.isNotEmpty ? ' ($mods)' : ''} @ ${formatPrice(i.priceSnapshot)}',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             );
           }),
         const Divider(),
         Text(
-          'סה"כ: ${order.total} ₪',
+          '${_t.tr("common.total")}: ${formatPrice(order.total)}',
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 16),
@@ -431,7 +726,7 @@ class _EditableSectionState extends State<_EditableSection> {
   Widget build(BuildContext context) {
     if (_editing) {
       return Padding(
-        padding: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsetsDirectional.only(bottom: 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -439,7 +734,7 @@ class _EditableSectionState extends State<_EditableSection> {
             TextField(
               controller: _ctrl,
               decoration: const InputDecoration(isDense: true),
-              maxLines: widget.label == 'הערות' ? 2 : 1,
+              maxLines: 2,
             ),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
@@ -449,14 +744,14 @@ class _EditableSectionState extends State<_EditableSection> {
                     _editing = false;
                     _ctrl.text = widget.value;
                   }),
-                  child: const Text('ביטול'),
+                  child: Text(_t.tr('common.cancel')),
                 ),
                 FilledButton(
                   onPressed: () async {
                     await widget.onSave(_ctrl.text.trim());
                     if (mounted) setState(() => _editing = false);
                   },
-                  child: const Text('שמור'),
+                  child: Text(_t.tr('common.save')),
                 ),
               ],
             ),
@@ -465,7 +760,7 @@ class _EditableSectionState extends State<_EditableSection> {
       );
     }
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsetsDirectional.only(bottom: 4),
       child: Row(
         children: [
           Expanded(
@@ -476,7 +771,7 @@ class _EditableSectionState extends State<_EditableSection> {
           ),
           TextButton(
             onPressed: () => setState(() => _editing = true),
-            child: const Text('ערוך'),
+            child: Text(AdminStrings.edit),
           ),
         ],
       ),
@@ -504,9 +799,11 @@ class _CourierSection extends StatelessWidget {
   void _showAssignCourier(BuildContext context) {
     final list = couriers.cast<Map<String, dynamic>>();
     if (list.isEmpty) {
-      ScaffoldMessenger.of(
+      showCustomSnackBar(
         context,
-      ).showSnackBar(const SnackBar(content: Text('אין שליחים במערכת')));
+        message: _t.tr('admin.assignCourierPrompt'),
+        variant: SnackBarVariant.info,
+      );
       return;
     }
     showModalBottomSheet(
@@ -519,11 +816,28 @@ class _CourierSection extends StatelessWidget {
           final courierId = c['id'] as String?;
           final name =
               c['full_name'] as String? ?? courierId?.substring(0, 8) ?? '';
+          final isOnline = c['is_online'] == true;
           return ListTile(
+            leading: Icon(
+              Icons.circle,
+              size: 12,
+              color: isOnline ? Colors.green : Colors.grey,
+            ),
             title: Text(name),
-            subtitle: Text(courierId?.substring(0, 8) ?? ''),
-            onTap: () {
-              if (courierId != null) onAssign(courierId);
+            subtitle: Text(
+              '${courierId?.substring(0, 8) ?? ''} · ${isOnline ? AdminStrings.online : AdminStrings.offline}',
+            ),
+            onTap: () async {
+              if (courierId == null) return;
+              final confirmed = await showConfirmDialog(
+                ctx,
+                title: AdminStrings.assignCourier,
+                message: _t.tr('admin.assignCourierPrompt'),
+                confirmLabel: AdminStrings.assignCourier,
+              );
+              if (confirmed) {
+                onAssign(courierId);
+              }
             },
           );
         },
@@ -534,26 +848,42 @@ class _CourierSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsetsDirectional.only(bottom: 12),
       child: Row(
         children: [
           Expanded(
             child: Text(
-              'שליח: ${currentCourierName ?? (order.courierId != null ? order.courierId!.substring(0, 8) : 'לא הוקצה')}',
+              '${_t.tr("admin.assignCourier")}: ${currentCourierName ?? (order.courierId != null ? order.courierId!.substring(0, 8) : _t.tr("admin.noOrders"))}',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
           ),
           if (order.courierId != null)
-            TextButton(onPressed: onRemove, child: const Text('הסר')),
+            TextButton(
+              onPressed: () async {
+                final confirmed = await showConfirmDialog(
+                  context,
+                  title: AdminStrings.unassign,
+                  message: AdminStrings.confirmUnassign,
+                  confirmLabel: AdminStrings.unassign,
+                  isDestructive: true,
+                );
+                if (confirmed) {
+                  onRemove();
+                }
+              },
+              child: Text(AdminStrings.unassign),
+            ),
           TextButton(
             onPressed: () => _showAssignCourier(context),
-            child: Text(order.courierId != null ? 'שנה שליח' : 'הקצה שליח'),
+            child: Text(AdminStrings.assignCourier),
           ),
         ],
       ),
     );
   }
 }
+
+const _destructiveStatuses = {'CANCELLED', 'REJECTED'};
 
 class _StatusActions extends StatelessWidget {
   final Order order;
@@ -563,6 +893,7 @@ class _StatusActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final allowed = validNextStatuses(order.status);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -572,54 +903,77 @@ class _StatusActions extends StatelessWidget {
           children: [
             if (order.status == 'CREATED') ...[
               FilledButton.tonal(
-                onPressed: () => onUpdateStatus(context, 'REJECTED'),
-                child: const Text('דחייה'),
+                onPressed: () async {
+                  final confirmed = await showConfirmDialog(
+                    context,
+                    title: _t.tr('admin.updateStatus'),
+                    message: _t.tr('admin.updateStatusConfirm', args: {'status': orderStatusLabel('REJECTED')}),
+                    confirmLabel: orderStatusLabel('REJECTED'),
+                    isDestructive: true,
+                  );
+                  if (!confirmed || !context.mounted) return;
+                  onUpdateStatus(context, 'REJECTED');
+                },
+                child: Text(orderStatusLabel('REJECTED')),
               ),
               FilledButton(
                 onPressed: () => onUpdateStatus(context, 'CONFIRMED'),
-                child: const Text('אישור'),
+                child: Text(orderStatusLabel('CONFIRMED')),
               ),
             ],
             if (order.status == 'CONFIRMED')
               FilledButton(
                 onPressed: () => onUpdateStatus(context, 'PREPARING'),
-                child: const Text('בהכנה'),
+                child: Text(orderStatusLabel('PREPARING')),
               ),
             if (order.status == 'PREPARING')
               FilledButton(
                 onPressed: () => onUpdateStatus(context, 'READY_FOR_PICKUP'),
-                child: const Text('מוכן לאיסוף'),
+                child: Text(orderStatusLabel('READY_FOR_PICKUP')),
               ),
             if (order.status == 'READY_FOR_PICKUP')
               FilledButton(
                 onPressed: order.courierId != null
                     ? () => onUpdateStatus(context, 'OUT_FOR_DELIVERY')
                     : null,
-                child: const Text('בדרך ללקוח'),
+                child: Text(orderStatusLabel('OUT_FOR_DELIVERY')),
               ),
             if (order.status == 'OUT_FOR_DELIVERY')
               FilledButton(
                 onPressed: () => onUpdateStatus(context, 'DELIVERED'),
-                child: const Text('הושלמה'),
+                child: Text(orderStatusLabel('DELIVERED')),
               ),
           ],
         ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          initialValue: null,
-          decoration: const InputDecoration(labelText: 'שנה סטטוס ל...'),
-          items: orderStatusFlow
-              .map(
-                (s) => DropdownMenuItem(
-                  value: s,
-                  child: Text(orderStatusLabel(s)),
-                ),
-              )
-              .toList(),
-          onChanged: (v) {
-            if (v != null && v != order.status) onUpdateStatus(context, v);
-          },
-        ),
+        if (allowed.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: null,
+            decoration: InputDecoration(labelText: _t.tr('admin.updateStatus')),
+            items: allowed
+                .map(
+                  (s) => DropdownMenuItem(
+                    value: s,
+                    child: Text(orderStatusLabel(s)),
+                  ),
+                )
+                .toList(),
+            onChanged: (v) async {
+              if (v == null || v == order.status) return;
+              if (_destructiveStatuses.contains(v)) {
+                final confirmed = await showConfirmDialog(
+                  context,
+                  title: _t.tr('admin.updateStatus'),
+                  message: _t.tr('admin.updateStatusConfirm', args: {'status': orderStatusLabel(v)}),
+                  confirmLabel: orderStatusLabel(v),
+                  isDestructive: true,
+                );
+                if (!confirmed || !context.mounted) return;
+              }
+              if (context.mounted) onUpdateStatus(context, v);
+            },
+          ),
+        ],
       ],
     );
   }

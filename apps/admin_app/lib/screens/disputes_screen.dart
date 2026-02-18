@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/legacy.dart';
 import 'package:delivery_common/delivery_common.dart';
 import 'package:delivery_ui/delivery_ui.dart';
 
+final _t = globalTranslationService;
+
 final disputesFilterProvider = StateProvider<({String status, String? type})>(
   (ref) => (status: 'open', type: null),
 );
@@ -57,13 +59,13 @@ class _DisputesScreenState extends ConsumerState<DisputesScreen> {
     final filter = ref.watch(disputesFilterProvider);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('תלונות'),
+        title: Text(_t.tr('admin.disputes')),
         actions: [
           DropdownButton<String>(
             value: filter.status,
-            items: const [
-              DropdownMenuItem(value: 'open', child: Text('פתוח')),
-              DropdownMenuItem(value: 'resolved', child: Text('טופל')),
+            items: [
+              DropdownMenuItem(value: 'open', child: Text(_t.tr('admin.open'))),
+              DropdownMenuItem(value: 'resolved', child: Text(_t.tr('admin.resolved'))),
             ],
             onChanged: (v) {
               if (v != null) {
@@ -82,9 +84,9 @@ class _DisputesScreenState extends ConsumerState<DisputesScreen> {
           Padding(
             padding: const EdgeInsetsDirectional.symmetric(horizontal: 16, vertical: 8),
             child: TextField(
-              decoration: const InputDecoration(
-                labelText: 'סינון לפי סוג',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: _t.tr('admin.filterByType'),
+                border: const OutlineInputBorder(),
               ),
               onChanged: (t) {
                 final s = ref.read(disputesFilterProvider);
@@ -98,9 +100,9 @@ class _DisputesScreenState extends ConsumerState<DisputesScreen> {
           Expanded(
             child: async.when(
               data: (list) => list.isEmpty
-                  ? const EmptyState(
-                      title: 'אין תלונות',
-                      subtitle: 'תלונות יופיעו כאן',
+                  ? EmptyState(
+                      title: _t.tr('admin.noDisputes'),
+                      subtitle: _t.tr('admin.disputesWillAppear'),
                       icon: Icons.gavel,
                     )
                   : ListView.builder(
@@ -109,16 +111,16 @@ class _DisputesScreenState extends ConsumerState<DisputesScreen> {
                         final d = list[i];
                         return ListTile(
                           title: Text(
-                            'Order ${d.orderId.substring(0, 8)}... · ${d.raisedBy}',
+                            _t.tr('admin.disputeOrder', args: {'id': d.orderId.substring(0, 8)}),
                           ),
                           subtitle: Text(d.description ?? d.type ?? ''),
                           trailing: d.status == 'open'
                               ? Semantics(
-                                  label: 'טפל בתלונה',
+                                  label: _t.tr('admin.handleDispute'),
                                   child: TextButton(
                                     onPressed: () =>
                                         _resolve(context, ref, d.id),
-                                    child: const Text('טפל'),
+                                    child: Text(_t.tr('admin.handle')),
                                   ),
                                 )
                               : null,
@@ -128,7 +130,7 @@ class _DisputesScreenState extends ConsumerState<DisputesScreen> {
                     ),
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (error, stackTrace) => ErrorRetryState(
-                message: 'שגיאה בטעינת התלונות',
+                message: _t.tr('admin.loadDisputesError'),
                 onRetry: () => ref.invalidate(disputesListProvider),
               ),
             ),
@@ -142,31 +144,31 @@ class _DisputesScreenState extends ConsumerState<DisputesScreen> {
     showModalBottomSheet(
       context: context,
       builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsetsDirectional.all(16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'הזמנה: ${d.orderId}',
+              _t.tr('admin.disputeOrder', args: {'id': d.orderId}),
               style: Theme.of(context).textTheme.titleSmall,
             ),
             Text(
-              'הוגש על ידי: ${d.raisedBy}',
+              _t.tr('admin.disputeRaisedBy', args: {'name': d.raisedBy}),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             if (d.type != null)
               Text(
-                'סוג: ${d.type}',
+                _t.tr('admin.disputeType', args: {'type': d.type!}),
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             if (d.description != null)
               Text(
-                'תיאור: ${d.description}',
+                _t.tr('admin.disputeDescription', args: {'description': d.description!}),
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             Text(
-              'סטטוס: ${disputeStatusLabel(d.status)}',
+              _t.tr('admin.disputeStatus', args: {'status': disputeStatusLabel(d.status)}),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
           ],
@@ -182,14 +184,39 @@ class _DisputesScreenState extends ConsumerState<DisputesScreen> {
   ) async {
     final uid = currentUserId;
     if (uid == null) return;
-    await DeliverySupabase.client
-        .from('disputes')
-        .update({
-          'status': 'resolved',
-          'resolved_at': DateTime.now().toUtc().toIso8601String(),
-          'resolved_by': uid,
-        })
-        .eq('id', disputeId);
-    if (context.mounted) ref.invalidate(disputesListProvider);
+    final confirmed = await showConfirmDialog(
+      context,
+      title: AdminStrings.resolveDispute,
+      message: AdminStrings.confirmResolve,
+      confirmLabel: AdminStrings.resolveDispute,
+    );
+    if (!confirmed || !context.mounted) return;
+    try {
+      await DeliverySupabase.client
+          .from('disputes')
+          .update({
+            'status': 'resolved',
+            'resolved_at': DateTime.now().toUtc().toIso8601String(),
+            'resolved_by': uid,
+          })
+          .eq('id', disputeId);
+      if (context.mounted) {
+        ref.invalidate(disputesListProvider);
+        showCustomSnackBar(
+          context,
+          message: AdminStrings.resolveSuccess,
+          variant: SnackBarVariant.success,
+        );
+      }
+    } catch (e) {
+      debugPrint('Error resolving dispute: $e');
+      if (context.mounted) {
+        showCustomSnackBar(
+          context,
+          message: AdminStrings.resolveError,
+          variant: SnackBarVariant.error,
+        );
+      }
+    }
   }
 }

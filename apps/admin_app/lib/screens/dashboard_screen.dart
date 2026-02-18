@@ -4,45 +4,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:delivery_common/delivery_common.dart';
 import 'package:delivery_ui/delivery_ui.dart';
 
+final _t = globalTranslationService;
+
 final adminStatsProvider = FutureProvider.autoDispose((ref) async {
-  final now = DateTime.now();
-  final todayStart = DateTime(now.year, now.month, now.day);
-  final weekStart = todayStart.subtract(Duration(days: now.weekday - 1));
-  final ordersRes = await DeliverySupabase.client
-      .from('orders')
-      .select('id, total, created_at, status');
-  final list = (ordersRes as List).cast<Map<String, dynamic>>();
-  int todayCount = 0;
-  int weekCount = 0;
-  double todayRevenue = 0;
-  double weekRevenue = 0;
-  for (final o in list) {
-    final ca = o['created_at'];
-    final createdAt = ca != null ? DateTime.tryParse(ca.toString()) : null;
-    final total = (o['total'] as num?)?.toDouble() ?? 0;
-    final status = o['status']?.toString();
-    if (createdAt != null && status == 'DELIVERED') {
-      if (createdAt.isAfter(todayStart)) {
-        todayCount++;
-        todayRevenue += total;
-      }
-      if (createdAt.isAfter(weekStart)) {
-        weekCount++;
-        weekRevenue += total;
-      }
-    }
+  // Throws on any error so the widget's error: branch with ErrorRetryState is reached.
+  final res = await DeliverySupabase.client.rpc('admin_dashboard_stats');
+  final data = res as Map<String, dynamic>?;
+  if (data == null) {
+    throw Exception('admin_dashboard_stats returned null (migration 20260220000007 applied?)');
   }
-  final restaurantsRes = await DeliverySupabase.client
-      .from('restaurants')
-      .select('id')
-      .eq('is_open', true);
-  final activeRestaurants = (restaurantsRes as List).length;
   return (
-    todayCount: todayCount,
-    weekCount: weekCount,
-    todayRevenue: todayRevenue,
-    weekRevenue: weekRevenue,
-    activeRestaurants: activeRestaurants,
+    todayCount: (data['today_count'] as num?)?.toInt() ?? 0,
+    weekCount: (data['week_count'] as num?)?.toInt() ?? 0,
+    todayRevenue: (data['today_revenue'] as num?)?.toDouble() ?? 0.0,
+    weekRevenue: (data['week_revenue'] as num?)?.toDouble() ?? 0.0,
+    activeRestaurants: (data['active_restaurants'] as num?)?.toInt() ?? 0,
   );
 });
 
@@ -57,10 +33,10 @@ class DashboardScreen extends ConsumerWidget {
         context,
       ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
       appBar: AppBar(
-        title: const Text('מנהל'),
+        title: Text(_t.tr('admin.dashboard')),
         actions: [
           Semantics(
-            label: 'התנתק',
+            label: _t.tr('common.logout'),
             child: IconButton(
               icon: const Icon(Icons.logout),
               onPressed: () async {
@@ -78,31 +54,31 @@ class DashboardScreen extends ConsumerWidget {
             data: (s) => Card(
               elevation: 1,
               child: Padding(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsetsDirectional.all(20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'סטטיסטיקות',
+                      _t.tr('admin.totalOrders'),
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 16),
                     _StatRow(
-                      label: 'היום',
-                      value: '${s.todayCount} הזמנות',
-                      subValue: '${s.todayRevenue.toStringAsFixed(0)} ₪',
+                      label: _t.tr('admin.totalOrders'),
+                      value: '${s.todayCount} ${_t.tr("admin.orders")}',
+                      subValue: formatPrice(s.todayRevenue),
                     ),
                     const SizedBox(height: 12),
                     _StatRow(
-                      label: 'השבוע',
-                      value: '${s.weekCount} הזמנות',
-                      subValue: '${s.weekRevenue.toStringAsFixed(0)} ₪',
+                      label: _t.tr('admin.totalRevenue'),
+                      value: '${s.weekCount} ${_t.tr("admin.orders")}',
+                      subValue: formatPrice(s.weekRevenue),
                     ),
                     const SizedBox(height: 12),
                     _StatRow(
-                      label: 'מסעדות פעילות',
+                      label: _t.tr('admin.totalRestaurants'),
                       value: '${s.activeRestaurants}',
                       subValue: null,
                     ),
@@ -112,7 +88,7 @@ class DashboardScreen extends ConsumerWidget {
             ),
             loading: () => Card(
               child: Padding(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsetsDirectional.all(24),
                 child: Center(
                   child: CircularProgressIndicator(
                     color: Theme.of(context).colorScheme.primary,
@@ -121,52 +97,64 @@ class DashboardScreen extends ConsumerWidget {
               ),
             ),
             error: (error, stackTrace) => ErrorRetryState(
-              message: 'שגיאה בטעינת הסטטיסטיקות',
+              message: _t.tr('admin.loadError'),
               onRetry: () => ref.invalidate(adminStatsProvider),
             ),
           ),
           const SizedBox(height: 16),
           _NavCard(
             icon: Icons.local_shipping,
-            title: 'כל המשלוחים',
-            subtitle: 'צפייה בניהול הזמנות',
+            title: _t.tr('admin.allDeliveries'),
+            subtitle: _t.tr('admin.orders'),
             onTap: () => context.push('/orders'),
           ),
           const SizedBox(height: 12),
           _NavCard(
             icon: Icons.restaurant,
-            title: 'מסעדות',
-            subtitle: 'ניהול מסעדות ומנהלים',
+            title: _t.tr('admin.restaurants'),
+            subtitle: _t.tr('admin.restaurants'),
             onTap: () => context.push('/restaurants'),
           ),
           const SizedBox(height: 12),
           _NavCard(
             icon: Icons.local_offer,
-            title: 'קודי הנחה',
-            subtitle: 'ניהול קודי הנחה',
+            title: _t.tr('admin.promos'),
+            subtitle: _t.tr('admin.promos'),
             onTap: () => context.push('/promo'),
           ),
           const SizedBox(height: 12),
           _NavCard(
             icon: Icons.gavel,
-            title: 'תלונות',
-            subtitle: 'טיפול בתלונות',
+            title: _t.tr('admin.disputes'),
+            subtitle: _t.tr('admin.disputes'),
             onTap: () => context.push('/disputes'),
           ),
           const SizedBox(height: 12),
           _NavCard(
             icon: Icons.people,
-            title: 'משתמשים',
-            subtitle: 'ניהול משתמשים',
+            title: _t.tr('admin.users'),
+            subtitle: _t.tr('admin.users'),
             onTap: () => context.push('/users'),
           ),
           const SizedBox(height: 12),
+          const SizedBox(height: 4),
+          Padding(
+            padding: const EdgeInsetsDirectional.symmetric(horizontal: 4),
+            child: LanguagePicker(
+              currentLocale: ref.watch(localeProvider),
+              locales: ref.watch(availableLocalesProvider).value,
+              onLocaleChanged: (locale) {
+                ref.read(localeProvider.notifier).setLocale(locale);
+              },
+            ),
+          ),
+          const SizedBox(height: 12),
           Semantics(
-            label: 'הצהרת נגישות',
+            label: _t.tr('accessibility.title'),
             child: _NavCard(
               icon: Icons.accessibility_new,
-              title: 'הצהרת נגישות',
-              subtitle: 'מידע על נגישות האפליקציה',
+              title: _t.tr('accessibility.title'),
+              subtitle: _t.tr('accessibility.intro'),
               onTap: () => context.push('/accessibility'),
             ),
           ),
@@ -241,11 +229,11 @@ class _NavCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsetsDirectional.all(16),
           child: Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsetsDirectional.all(12),
                 decoration: BoxDecoration(
                   color: Theme.of(
                     context,

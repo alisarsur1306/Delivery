@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:delivery_common/delivery_common.dart';
 import 'package:delivery_ui/delivery_ui.dart';
 
+final _t = globalTranslationService;
+
 final adminRestaurantsProvider = FutureProvider.autoDispose((ref) async {
   final res = await DeliverySupabase.client
       .from('restaurants')
@@ -27,9 +29,10 @@ Map<String, dynamic> _extractRestaurant(Map<String, dynamic> e) {
 String _partnerName(Map<String, dynamic> e) {
   final p = e['profiles'];
   if (p == null) return '';
-  if (p is Map)
+  if (p is Map) {
     return (p['full_name'] as String?) ??
         (p['id'] as String? ?? '').toString().substring(0, 8);
+  }
   return '';
 }
 
@@ -49,13 +52,13 @@ class RestaurantsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(adminRestaurantsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('מסעדות')),
+      appBar: AppBar(title: Text(_t.tr('admin.restaurants'))),
       body: async.when(
         data: (list) {
           if (list.isEmpty) {
-            return const EmptyState(
-              title: 'אין מסעדות',
-              subtitle: 'הוסף מסעדה באמצעות הכפתור למטה',
+            return EmptyState(
+              title: _t.tr('admin.noRestaurants'),
+              subtitle: _t.tr('admin.restaurantsWillAppear'),
               icon: Icons.restaurant,
             );
           }
@@ -66,11 +69,11 @@ class RestaurantsScreen extends ConsumerWidget {
               final entry = list[i];
               final r = entry.restaurant;
               return Card(
-                margin: const EdgeInsets.only(bottom: 8),
+                margin: const EdgeInsetsDirectional.only(bottom: 8),
                 child: ListTile(
                   title: Text(r.name),
                   subtitle: Text(
-                    '${r.address ?? ''}\n${entry.partnerName.isNotEmpty ? "מנהל: ${entry.partnerName}" : ""} · ${r.isOpen ? "פתוח" : "סגור"}',
+                    '${r.address ?? ''}\n${entry.partnerName.isNotEmpty ? "${_t.tr("admin.users")}: ${entry.partnerName}" : ""} · ${r.isOpen ? _t.tr("admin.open") : _t.tr("common.close")}',
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -87,12 +90,12 @@ class RestaurantsScreen extends ConsumerWidget {
         },
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, stackTrace) => ErrorRetryState(
-          message: 'שגיאה בטעינת המסעדות',
+          message: _t.tr('admin.loadRestaurantsError'),
           onRetry: () => ref.invalidate(adminRestaurantsProvider),
         ),
       ),
       floatingActionButton: Semantics(
-        label: 'הוסף מסעדה',
+        label: _t.tr('admin.restaurants'),
         child: FloatingActionButton(
           onPressed: () => _showAddSheet(context, ref),
           child: const Icon(Icons.add),
@@ -196,7 +199,7 @@ class _RestaurantEditSheetState extends State<_RestaurantEditSheet> {
     if (partnerId == null && widget.restaurant == null) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('יש לבחור מנהל מסעדה')));
+      ).showSnackBar(SnackBar(content: Text(_t.tr('admin.noUsers'))));
       return;
     }
     setState(() => _saving = true);
@@ -227,10 +230,11 @@ class _RestaurantEditSheetState extends State<_RestaurantEditSheet> {
         Navigator.pop(context);
       }
     } catch (e) {
+      debugPrint('Error saving restaurant: $e');
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('שגיאה: $e')));
+        ).showSnackBar(SnackBar(content: Text(AdminStrings.saveError)));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -246,18 +250,31 @@ class _RestaurantEditSheetState extends State<_RestaurantEditSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
+            Center(
+              child: Container(
+                margin: const EdgeInsetsDirectional.only(bottom: 12),
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
             Text(
-              widget.restaurant != null ? 'עריכת מסעדה' : 'הוספת מסעדה',
+              widget.restaurant != null
+                  ? AdminStrings.editRestaurant
+                  : AdminStrings.addRestaurant,
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 16),
             TextField(
               controller: _nameCtrl,
-              decoration: const InputDecoration(labelText: 'שם'),
+              decoration: InputDecoration(labelText: AdminStrings.restaurantName),
             ),
             TextField(
               controller: _addressCtrl,
-              decoration: const InputDecoration(labelText: 'כתובת'),
+              decoration: InputDecoration(labelText: AdminStrings.address),
             ),
             Row(
               children: [
@@ -283,18 +300,18 @@ class _RestaurantEditSheetState extends State<_RestaurantEditSheet> {
               ],
             ),
             SwitchListTile(
-              title: const Text('פתוח'),
+              title: Text(_t.tr('admin.open')),
               value: _isOpen,
               onChanged: (v) => setState(() => _isOpen = v),
             ),
             TextField(
               controller: _prepCtrl,
-              decoration: const InputDecoration(labelText: 'זמן הכנה (דקות)'),
+              decoration: InputDecoration(labelText: AdminStrings.prepTime),
               keyboardType: TextInputType.number,
             ),
             TextField(
               controller: _radiusCtrl,
-              decoration: const InputDecoration(labelText: 'רדיוס משלוח (ק"מ)'),
+              decoration: InputDecoration(labelText: AdminStrings.deliveryRadius),
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
@@ -303,7 +320,7 @@ class _RestaurantEditSheetState extends State<_RestaurantEditSheet> {
             partnersAsync.when(
               data: (partners) {
                 if (partners.isEmpty) {
-                  return const Text('אין משתמשים עם תפקיד partner');
+                  return Text(_t.tr('admin.noUsers'));
                 }
                 return DropdownButtonFormField<String?>(
                   initialValue:
@@ -312,11 +329,11 @@ class _RestaurantEditSheetState extends State<_RestaurantEditSheet> {
                           (partners.isNotEmpty
                               ? partners.first['id']?.toString()
                               : null)),
-                  decoration: const InputDecoration(labelText: 'מנהל מסעדה'),
+                  decoration: InputDecoration(labelText: _t.tr('admin.users')),
                   items: [
-                    const DropdownMenuItem(
+                    DropdownMenuItem(
                       value: null,
-                      child: Text('-- בחר --'),
+                      child: Text(_t.tr('admin.all')),
                     ),
                     ...partners.map((p) {
                       final id = p['id']?.toString();
@@ -331,7 +348,7 @@ class _RestaurantEditSheetState extends State<_RestaurantEditSheet> {
                 );
               },
               loading: () => const LinearProgressIndicator(),
-              error: (error, stackTrace) => const Text('שגיאה בטעינת המנהלים'),
+              error: (error, stackTrace) => Text(_t.tr('admin.loadRestaurantsError')),
             ),
             const SizedBox(height: 24),
             Row(
@@ -339,7 +356,7 @@ class _RestaurantEditSheetState extends State<_RestaurantEditSheet> {
               children: [
                 TextButton(
                   onPressed: _saving ? null : () => Navigator.pop(context),
-                  child: const Text('ביטול'),
+                  child: Text(_t.tr('common.cancel')),
                 ),
                 const SizedBox(width: 8),
                 FilledButton(
@@ -350,7 +367,7 @@ class _RestaurantEditSheetState extends State<_RestaurantEditSheet> {
                           height: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Text('שמור'),
+                      : Text(_t.tr('common.save')),
                 ),
               ],
             ),
