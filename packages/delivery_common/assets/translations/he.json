@@ -73,7 +73,9 @@
     "approveAndStart": "אישור ההזמנה והתחלת הכנה",
     "approveAndStartBtn": "אישור והתחל הכנה",
     "orderApproved": "ההזמנה אושרה וההכנה החלה – {minutes} דקות",
-    "approveError": "שגיאה באישור ההזמנה: {error}"
+    "approveError": "שגיאה באישור ההזמנה: {error}",
+    "minutesAbbr": "דק׳",
+    "newOrderAlert": "הגיעה הזמנה חדשה!"
   },
   "courier": {
     "availableDeliveries": "משלוחים פנויים",
@@ -124,7 +126,26 @@
     "etaMinutes": "{minutes} דקות",
     "orderCancelled": "ההזמנה בוטלה",
     "pickupConfirm": "לאשר שאספת את הזמנה {number}?",
-    "deliverConfirm": "לאשר שהזמנה {number} נמסרה?"
+    "deliverConfirm": "לאשר שהזמנה {number} נמסרה?",
+    "home": "ראשי",
+    "trackAndDeliver": "מעקב ומסירה",
+    "customer": "לקוח",
+    "order": "הזמנה",
+    "claimedCount": "{count} הזמנות נלקחו",
+    "selectAll": "בחר הכל",
+    "deselectAll": "בטל בחירה",
+    "selectDelivery": "בחר משלוח",
+    "deselectDelivery": "בטל בחירת משלוח",
+    "takeSelected": "קח {count} משלוחים",
+    "claimConfirm": "לקחת {count} משלוחים?",
+    "distanceKm": "{distance} ק״מ",
+    "waitingMinutes": "ממתין {minutes} דק׳",
+    "navigateToRestaurantBtn": "נווט למסעדה",
+    "navigateToCustomerBtn": "נווט ללקוח",
+    "pendingUpdateBanner": "עדכון ממתין לחיבור",
+    "cashCollectAmount": "מזומן — יש לגבות ₪{amount}",
+    "noConnection": "אין חיבור",
+    "statusSavedOffline": "הסטטוס יתעדכן עם חזרת החיבור"
   },
   "admin": {
     "users": "משתמשים",
@@ -255,7 +276,18 @@
     "notConfigured": "לא הוגדרו — פתוח לפי מתג",
     "openingHoursSaved": "שעות הפעילות נשמרו",
     "openingHoursSaveError": "שגיאה בשמירת שעות הפעילות",
-    "loadError": "שגיאה בטעינת ההגדרות"
+    "loadError": "שגיאה בטעינת ההגדרות",
+    "testPrint": "הדפסת בדיקה",
+    "testPrintSuccess": "הדפסת הבדיקה הצליחה",
+    "testPrintFailed": "הדפסת הבדיקה נכשלה. בדוק את חיבור המדפסת.",
+    "printerNotConfigured": "לא הוגדר — לחץ להגדרה",
+    "editRestaurantDetails": "עריכת פרטי מסעדה",
+    "restaurantName": "שם מסעדה",
+    "restaurantAddress": "כתובת",
+    "restaurantNameRequired": "יש להזין שם מסעדה",
+    "restaurantDetailsSaved": "פרטי המסעדה נשמרו",
+    "restaurantDetailsSaveError": "שגיאה בשמירת פרטי המסעדה",
+    "tapToEdit": "לחץ לעריכה"
   },
   "cart": {
     "invalidCode": "קוד לא תקין",
@@ -348,7 +380,9 @@
     "increaseQty": "הוסף כמות",
     "language": "שפה",
     "accessibilityStatement": "הצהרת נגישות",
-    "backToHome": "חזרה לדף הבית"
+    "backToHome": "חזרה לדף הבית",
+    "logoutConfirm": "האם אתה בטוח שברצונך להתנתק?",
+    "dismiss": "סגור"
   },
   "customer": {
     "main": {
@@ -572,7 +606,9 @@
     "option": "אופציה",
     "removeOption": "הסר אופציה",
     "addOption": "הוסף אופציה",
-    "loadMenuError": "שגיאה בטעינת התפריט"
+    "loadMenuError": "שגיאה בטעינת התפריט",
+    "descriptionOptional": "תיאור (אופציונלי)",
+    "newItemInCategory": "מנה חדשה ב{category}"
   },
   "accessibility": {
     "title": "הצהרת נגישות",
