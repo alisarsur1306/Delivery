@@ -3,6 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:delivery_common/delivery_common.dart';
+import 'package:delivery_ui/delivery_ui.dart';
+
+final _t = globalTranslationService;
 
 final loyaltyAccountProvider = FutureProvider.autoDispose((ref) async {
   final uid = currentUserId;
@@ -15,7 +18,8 @@ final loyaltyAccountProvider = FutureProvider.autoDispose((ref) async {
         .maybeSingle();
     if (res == null) return null;
     return Map<String, dynamic>.from(res as Map);
-  } catch (_) {
+  } catch (e) {
+    debugPrint('loyaltyAccountProvider error: $e');
     return null;
   }
 });
@@ -32,7 +36,8 @@ final myReferralCodeProvider = FutureProvider.autoDispose((ref) async {
     if (res == null) return null;
     final code = (res as Map)['referral_code'] as String?;
     return code;
-  } catch (_) {
+  } catch (e) {
+    debugPrint('myReferralCodeProvider error: $e');
     return null;
   }
 });
@@ -67,7 +72,8 @@ final myReferralCouponsProvider = FutureProvider.autoDispose<List<Map<String, dy
           return true;
         })
         .toList();
-  } catch (_) {
+  } catch (e) {
+    debugPrint('myReferralCouponsProvider error: $e');
     return [];
   }
 });
@@ -82,16 +88,27 @@ class LoyaltyScreen extends ConsumerWidget {
     final couponsAsync = ref.watch(myReferralCouponsProvider);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('הנאות ונאמנות'),
+        title: Text(_t.tr('customer.loyalty.title')),
         leading: Semantics(
-          label: 'חזרה',
+          label: _t.tr('common.back'),
           child: IconButton(
             icon: const Icon(Icons.arrow_back),
             onPressed: () => context.pop(),
           ),
         ),
       ),
-      body: ListView(
+      body: RefreshIndicator(
+        onRefresh: () async {
+          ref.invalidate(loyaltyAccountProvider);
+          ref.invalidate(myReferralCodeProvider);
+          ref.invalidate(myReferralCouponsProvider);
+          await Future.wait([
+            ref.read(loyaltyAccountProvider.future).catchError((_) => null),
+            ref.read(myReferralCodeProvider.future).catchError((_) => null),
+            ref.read(myReferralCouponsProvider.future).catchError((_) => <Map<String, dynamic>>[]),
+          ]);
+        },
+        child: ListView(
         padding: const EdgeInsetsDirectional.all(16),
         children: [
           loyaltyAsync.when(
@@ -100,17 +117,17 @@ class LoyaltyScreen extends ConsumerWidget {
               final streak = (data?['streak_weeks'] as num?)?.toInt() ?? 0;
               return Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsetsDirectional.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'נקודות זמינות: $points',
+                        _t.tr('customer.loyalty.availablePoints', args: {'points': '$points'}),
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       if (streak > 0)
                         Text(
-                          'רצף שבועות: $streak',
+                          _t.tr('customer.loyalty.weekStreak', args: {'weeks': '$streak'}),
                           style: Theme.of(context).textTheme.bodyMedium,
                         ),
                     ],
@@ -118,20 +135,22 @@ class LoyaltyScreen extends ConsumerWidget {
                 ),
               );
             },
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, stackTrace) =>
-                const Text('ההנאות יהיו זמינות בקרוב.'),
+            loading: () => const LoyaltyCardSkeleton(),
+            error: (error, stackTrace) => ErrorRetryState(
+              message: _t.tr('customer.loyalty.comingSoon'),
+              onRetry: () => ref.invalidate(loyaltyAccountProvider),
+            ),
           ),
           const SizedBox(height: 16),
-          const Text(
-            'הזמנת חברים',
-            style: TextStyle(fontWeight: FontWeight.bold),
+          Text(
+            _t.tr('customer.loyalty.referFriends'),
+            style: const TextStyle(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
           codeAsync.when(
             data: (code) {
               if (code == null || code.isEmpty) {
-                return const Text('קוד ההפניה שלך יופעל בקרוב.');
+                return Text(_t.tr('customer.loyalty.referralCodeSoon'));
               }
               return Row(
                 children: [
@@ -145,7 +164,7 @@ class LoyaltyScreen extends ConsumerWidget {
                     ),
                   ),
                   Semantics(
-                    label: 'העתק קוד הפניה',
+                    label: _t.tr('customer.loyalty.copyReferralCode'),
                     child: IconButton(
                       icon: const Icon(Icons.copy),
                       onPressed: () => _copyCode(context, code),
@@ -163,12 +182,12 @@ class LoyaltyScreen extends ConsumerWidget {
               if (coupons.isEmpty) return const SizedBox.shrink();
               return Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsetsDirectional.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'קופוני הפניה זמינים',
+                        _t.tr('customer.loyalty.referralCoupons'),
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                       const SizedBox(height: 8),
@@ -176,17 +195,17 @@ class LoyaltyScreen extends ConsumerWidget {
                         final code = c['code'] as String? ?? '';
                         final val = (c['value'] as num?)?.toDouble() ?? 0;
                         return Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsetsDirectional.only(bottom: 8),
                           child: Row(
                             children: [
                               Expanded(
                                 child: Text(
-                                  '$code · ${val.toStringAsFixed(0)} ₪',
+                                  '$code · ${formatPrice(val)}',
                                   style: const TextStyle(fontFamily: 'monospace'),
                                 ),
                               ),
                               Semantics(
-                                label: 'העתק קוד קופון',
+                                label: _t.tr('customer.loyalty.copyCoupon'),
                                 child: IconButton(
                                   icon: const Icon(Icons.copy),
                                   onPressed: () => _copyCode(context, code),
@@ -202,29 +221,29 @@ class LoyaltyScreen extends ConsumerWidget {
               );
             },
             loading: () => const SizedBox.shrink(),
-            error: (_, __) => const SizedBox.shrink(),
+            error: (e, st) => const SizedBox.shrink(),
           ),
           const SizedBox(height: 24),
-          const Text(
-            'היכנס קוד הפניה',
-            style: TextStyle(fontWeight: FontWeight.bold),
+          Text(
+            _t.tr('customer.loyalty.enterReferralCode'),
+            style: const TextStyle(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
           _EnterReferralCodeSection(),
           const SizedBox(height: 32),
           Semantics(
-            label: 'הצהרת נגישות',
+            label: _t.tr('common.accessibilityStatement'),
             child: ListTile(
               leading: const Icon(Icons.accessibility_new),
-              title: const Text('הצהרת נגישות'),
+              title: Text(_t.tr('common.accessibilityStatement')),
               onTap: () => context.push('/accessibility'),
             ),
           ),
           Semantics(
-            label: 'התנתק',
+            label: _t.tr('common.logout'),
             child: ListTile(
               leading: const Icon(Icons.logout),
-              title: const Text('התנתק'),
+              title: Text(_t.tr('common.logout')),
               onTap: () async {
                 await DeliverySupabase.auth.signOut();
                 if (context.mounted) context.go('/auth');
@@ -233,14 +252,13 @@ class LoyaltyScreen extends ConsumerWidget {
           ),
         ],
       ),
+      ),
     );
   }
 
   void _copyCode(BuildContext context, String code) {
     Clipboard.setData(ClipboardData(text: code));
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('הועתק: $code')));
+    showCustomSnackBar(context, message: _t.tr('customer.loyalty.copied', args: {'code': code}), variant: SnackBarVariant.info);
   }
 }
 
@@ -280,21 +298,31 @@ class _EnterReferralCodeSectionState
           'referral_code': code,
           'status': 'signed_up',
         });
-        if (mounted)
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('קוד ההפניה נרשם בהצלחה')),
+        if (mounted) {
+          showCustomSnackBar(
+            context,
+            message: _t.tr('customer.loyalty.referralSuccess'),
+            variant: SnackBarVariant.success,
           );
+        }
       } else {
-        if (mounted)
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('קוד לא תקין או כבר נרשמת')),
+        if (mounted) {
+          showCustomSnackBar(
+            context,
+            message: _t.tr('customer.loyalty.referralInvalid'),
+            variant: SnackBarVariant.error,
           );
+        }
       }
-    } catch (_) {
-      if (mounted)
-        ScaffoldMessenger.of(
+    } catch (e) {
+      debugPrint('loyalty register referral error: $e');
+      if (mounted) {
+        showCustomSnackBar(
           context,
-        ).showSnackBar(const SnackBar(content: Text('שגיאה ברישום קוד')));
+          message: _t.tr('customer.loyalty.referralError'),
+          variant: SnackBarVariant.error,
+        );
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -307,9 +335,9 @@ class _EnterReferralCodeSectionState
         Expanded(
           child: TextField(
             controller: _codeController,
-            decoration: const InputDecoration(
-              hintText: 'קוד הפניה',
-              border: OutlineInputBorder(),
+            decoration: InputDecoration(
+              hintText: _t.tr('customer.loyalty.referralCodeHint'),
+              border: const OutlineInputBorder(),
             ),
             onSubmitted: (_) => _submit(),
           ),
@@ -323,7 +351,7 @@ class _EnterReferralCodeSectionState
                   height: 20,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Text('שלח'),
+              : Text(_t.tr('customer.loyalty.submit')),
         ),
       ],
     );

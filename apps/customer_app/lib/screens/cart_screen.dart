@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:delivery_common/delivery_common.dart';
 import 'package:delivery_ui/delivery_ui.dart';
 import '../providers/cart_provider.dart';
 import '../providers/location_provider.dart';
+import '../providers/saved_addresses_provider.dart';
 import '../services/location_service.dart';
 import '../eta_client.dart';
+
+final _t = globalTranslationService;
 
 class CartScreen extends ConsumerStatefulWidget {
   final String restaurantId;
@@ -30,6 +34,8 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   final _promoController = TextEditingController();
   bool _useManualAddress = false;
   bool _promoExpanded = false;
+  String _orderType = 'delivery'; // 'delivery' | 'pickup'
+  String _paymentMethod = 'cash'; // 'cash' | 'credit_card'
 
   @override
   void initState() {
@@ -82,8 +88,9 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       final data = res.data as Map<String, dynamic>?;
       if (data?['valid'] == true && data?['discount'] != null) {
         if (mounted) {
+          final discount = (data!['discount'] as num).toDouble().clamp(0.0, subtotal);
           setState(() {
-            _promoDiscount = (data!['discount'] as num).toDouble();
+            _promoDiscount = discount;
             _promoError = null;
             _promoChecking = false;
           });
@@ -97,12 +104,14 @@ class _CartScreenState extends ConsumerState<CartScreen> {
           });
         }
       }
-    } catch (_) {
-      if (mounted)
+    } catch (e) {
+      debugPrint('Promo validation error: $e');
+      if (mounted) {
         setState(() {
           _promoError = CartStrings.validateFailed;
           _promoChecking = false;
         });
+      }
     }
   }
 
@@ -110,18 +119,35 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     final cart = ref.read(cartProvider(widget.restaurantId));
     if (cart.isEmpty) return;
 
-    final address = _useManualAddress
-        ? _addressOverride.text.trim()
-        : (ref.read(deliveryLocationProvider).value?.address)?.trim();
+    final isPickup = _orderType == 'pickup';
+    final address = isPickup
+        ? _t.tr('common.pickup')
+        : _useManualAddress
+            ? _addressOverride.text.trim()
+            : (ref.read(deliveryLocationProvider).value?.address)?.trim();
 
-    if (address == null || address.isEmpty) {
+    if (!isPickup && (address == null || address.isEmpty)) {
       setState(
         () => _error = _useManualAddress
-            ? 'הזן כתובת משלוח'
-            : 'מזהה מיקום או הזן כתובת ידנית',
+            ? _t.tr('customer.cart.enterDeliveryAddress')
+            : _t.tr('customer.cart.detectOrEnterAddress'),
       );
       return;
     }
+
+    // Confirmation dialog before placing order
+    final itemCount = cart.values.fold<int>(0, (s, i) => s + i.quantity);
+    final subtotal = cart.values.fold<double>(0, (s, i) => s + i.price * i.quantity);
+    final effectiveFee = isPickup ? 0.0 : _deliveryFee;
+    final total = subtotal + effectiveFee - _promoDiscount;
+    final confirmed = await showConfirmDialog(
+      context,
+      title: _t.tr('customer.cart.confirmOrder'),
+      message: '$itemCount ${_t.tr('common.items')} · ${formatPrice(total)}\n'
+          '${isPickup ? _t.tr('common.pickup') : address ?? ''}',
+      confirmLabel: _t.tr('customer.cart.orderButton'),
+    );
+    if (!confirmed || !mounted) return;
 
     setState(() {
       _loading = true;
@@ -139,19 +165,21 @@ class _CartScreenState extends ConsumerState<CartScreen> {
           if (m != null) 'modifiers': m,
         };
       }).toList();
+      final actualDeliveryFee = isPickup ? 0.0 : _deliveryFee;
+      // Pickup: p_order_type='pickup', p_delivery_address=pickup label, p_delivery_fee=0
       final params = <String, dynamic>{
         'p_restaurant_id': widget.restaurantId,
-        'p_delivery_address': address,
+        'p_delivery_address': address ?? _t.tr('common.pickup'),
         'p_delivery_notes': _notes.text.trim().isEmpty
             ? null
             : _notes.text.trim(),
-        'p_delivery_fee': _deliveryFee,
+        'p_delivery_fee': actualDeliveryFee,
         'p_eta_minutes': _etaMinutes,
         'p_promo_discount': _promoDiscount,
         'p_items': items,
+        'p_payment_method': _paymentMethod,
+        'p_order_type': _orderType,
       };
-      // Only send p_promo_code when using a promo (8-param RPC). Omit when null
-      // so older 7-param create_order_from_cart (apply_migrations.sql) still works.
       if (_promoDiscount > 0) {
         params['p_promo_code'] =
             _promoController.text.trim().toUpperCase();
@@ -162,23 +190,43 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       );
       final id = orderId?.toString();
       if (id == null || id.isEmpty) {
-        if (mounted)
+        if (mounted) {
           setState(() {
-            _error = 'ההזמנה לא הושלמה. נסה שוב.';
+            _error = _t.tr('customer.cart.orderFailed');
             _loading = false;
           });
+        }
         return;
       }
       ref.read(cartProvider(widget.restaurantId).notifier).clear();
-      if (mounted) context.go('/order/$id');
+      if (mounted) {
+        HapticFeedback.mediumImpact();
+        showCustomSnackBar(
+          context,
+          message: _t.tr('customer.cart.orderSuccess'),
+          variant: SnackBarVariant.success,
+          duration: const Duration(seconds: 2),
+        );
+        context.go('/order/$id');
+      }
     } catch (e, st) {
       debugPrint('Checkout error: $e');
       debugPrint('Stack trace: $st');
-      if (mounted)
+      String errMsg = _t.tr('customer.cart.networkError');
+      try {
+        final message = (e as dynamic).message as String?;
+        if (message != null && message.isNotEmpty) {
+          errMsg = message.length > 200 ? '${message.substring(0, 200)}...' : message;
+        }
+      } catch (e) {
+        debugPrint('cart checkout parse error message: $e');
+      }
+      if (mounted) {
         setState(() {
-          _error = 'ההזמנה לא הושלמה. נסה שוב.';
+          _error = errMsg;
           _loading = false;
         });
+      }
     }
   }
 
@@ -191,15 +239,17 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       0.0,
       (s, i) => s + i.price * i.quantity,
     );
-    final total = subtotal + _deliveryFee - _promoDiscount;
+    final isPickup = _orderType == 'pickup';
+    final effectiveDeliveryFee = isPickup ? 0.0 : _deliveryFee;
+    final total = subtotal + effectiveDeliveryFee - _promoDiscount;
     final notifier = ref.read(cartProvider(widget.restaurantId).notifier);
 
     if (items.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: const Text('הסל')),
-        body: const EmptyState(
-          title: 'הסל ריק',
-          subtitle: 'הוסף מנות מהתפריט כדי להזמין',
+        appBar: AppBar(title: Text(_t.tr('customer.cart.title'))),
+        body: EmptyState(
+          title: _t.tr('customer.cart.emptyCart'),
+          subtitle: _t.tr('customer.cart.addItemsHint'),
           icon: Icons.shopping_cart_outlined,
         ),
       );
@@ -207,104 +257,60 @@ class _CartScreenState extends ConsumerState<CartScreen> {
 
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('השלמת הזמנה')),
+      appBar: AppBar(title: Text(_t.tr('customer.cart.checkout'))),
       backgroundColor: scheme.surfaceContainerLowest,
+      bottomNavigationBar: _buildStickyCheckout(context, total),
       body: SingleChildScrollView(
         padding: const EdgeInsetsDirectional.fromSTEB(
           DesignTokens.spacingLg,
           DesignTokens.spacingLg,
           DesignTokens.spacingLg,
-          DesignTokens.spacing2Xl,
+          DesignTokens.spacingLg,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _buildAddressSection(context, locAsync),
-            const SizedBox(height: DesignTokens.spacingLg),
-            Padding(
-              padding: const EdgeInsetsDirectional.only(
-                start: 4,
-                bottom: DesignTokens.spacingSm,
-              ),
-              child: Text(
-                'הפריטים שלך',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-              ),
-            ),
-            ...items.map((i) => _buildCartItem(context, i, notifier)),
-            const SizedBox(height: DesignTokens.spacingLg),
-            if (_etaLoaded && _etaMinutes != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    Icon(Icons.schedule, size: 18, color: scheme.onSurfaceVariant),
-                    const SizedBox(width: 8),
-                    Text(
-                      'הגעה משוערת: $_etaMinutes דקות',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ],
-                ),
-              ),
-            if (_etaLoaded)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.delivery_dining,
-                      size: 18,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'דמי משלוח: $_deliveryFee ₪',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ],
-                ),
-              ),
-            _buildPromoSection(context, subtotal),
-            const SizedBox(height: DesignTokens.spacingLg),
-            Container(
-              padding: const EdgeInsets.all(DesignTokens.spacingLg),
-              decoration: BoxDecoration(
-                color: scheme.surface,
-                borderRadius:
-                    BorderRadius.circular(DesignTokens.radiusSm),
-                boxShadow: DesignTokens.cardShadow,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            _buildOrderTypeSection(context),
+            const SizedBox(height: DesignTokens.spacingMd),
+            if (!isPickup) ...[
+              _buildAddressSection(context, locAsync),
+              const SizedBox(height: DesignTokens.spacingMd),
+            ],
+            _buildPaymentMethodSection(context),
+            const SizedBox(height: DesignTokens.spacingMd),
+            Card(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(DesignTokens.radiusMd)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'סה"כ',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      DesignTokens.spacingLg, DesignTokens.spacingMd,
+                      DesignTokens.spacingLg, DesignTokens.spacingSm,
+                    ),
+                    child: Text(
+                      _t.tr('customer.cart.yourItems'),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
                     ),
                   ),
-                  Text(
-                    '$total ₪',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                  ...items.map((i) => _buildCartItem(context, i, notifier)),
+                  const SizedBox(height: DesignTokens.spacingSm),
                 ],
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: DesignTokens.spacingMd),
+            _buildPromoSection(context, subtotal),
+            const SizedBox(height: DesignTokens.spacingMd),
+            _buildPriceBreakdown(context, subtotal, effectiveDeliveryFee, total),
+            const SizedBox(height: DesignTokens.spacingMd),
             TextField(
               controller: _notes,
               decoration: InputDecoration(
-                hintText: 'הערות למשלוח (אופציונלי)',
+                hintText: _t.tr('customer.cart.deliveryNotes'),
                 filled: true,
                 fillColor: scheme.surface,
                 border: OutlineInputBorder(
-                  borderRadius:
-                      BorderRadius.circular(DesignTokens.radiusSm),
+                  borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
                   borderSide: BorderSide.none,
                 ),
                 contentPadding: const EdgeInsets.symmetric(
@@ -316,30 +322,12 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             ),
             if (_error != null)
               Padding(
-                padding: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsetsDirectional.only(top: 8),
                 child: Text(
                   _error!,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),
-            const SizedBox(height: 24),
-            FilledButton(
-              onPressed: _loading ? null : _checkout,
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius:
-                      BorderRadius.circular(DesignTokens.radiusSm),
-                ),
-              ),
-              child: _loading
-                  ? const SizedBox(
-                      height: 24,
-                      width: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('לאישור ההזמנה'),
-            ),
           ],
         ),
       ),
@@ -352,7 +340,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   ) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.all(DesignTokens.spacingLg),
+      padding: const EdgeInsetsDirectional.all(DesignTokens.spacingLg),
       decoration: BoxDecoration(
         color: scheme.surface,
         borderRadius:
@@ -371,7 +359,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
               ),
               const SizedBox(width: DesignTokens.spacingMd),
               Text(
-                'כתובת משלוח',
+                _t.tr('customer.cart.deliveryAddress'),
                 style: Theme.of(
                   context,
                 ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
@@ -379,15 +367,45 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             ],
           ),
           const SizedBox(height: DesignTokens.spacingMd),
+          // Saved addresses dropdown
+          Builder(builder: (context) {
+            final savedAsync = ref.watch(savedAddressesProvider);
+            final saved = savedAsync.value ?? [];
+            if (saved.isEmpty) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsetsDirectional.only(bottom: DesignTokens.spacingMd),
+              child: DropdownButtonFormField<String>(
+                decoration: InputDecoration(
+                  labelText: _t.tr('customer.cart.savedAddresses'),
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: [
+                  ...saved.map((a) => DropdownMenuItem(
+                        value: a.address,
+                        child: Text('${a.label} — ${a.address}'),
+                      )),
+                ],
+                onChanged: (v) {
+                  if (v != null) {
+                    setState(() {
+                      _useManualAddress = true;
+                      _addressOverride.text = v;
+                    });
+                  }
+                },
+              ),
+            );
+          }),
           if (_useManualAddress)
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 TextField(
                   controller: _addressOverride,
-                  decoration: const InputDecoration(
-                    hintText: 'הזן כתובת מלאה',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    hintText: _t.tr('customer.cart.enterFullAddress'),
+                    border: const OutlineInputBorder(),
                     filled: true,
                   ),
                   maxLines: 2,
@@ -400,7 +418,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                     });
                   },
                   icon: const Icon(Icons.my_location),
-                  label: const Text('השתמש במיקום הנוכחי'),
+                  label: Text(_t.tr('customer.cart.useCurrentLocation')),
                 ),
               ],
             )
@@ -410,22 +428,22 @@ class _CartScreenState extends ConsumerState<CartScreen> {
               children: [
                 locAsync.when(
                   data: (DeliveryLocation? loc) => Text(
-                    loc?.address ?? 'אין מיקום',
+                    loc?.address ?? _t.tr('customer.cart.noLocation'),
                     style: Theme.of(context).textTheme.bodyLarge,
                   ),
-                  loading: () => const Row(
+                  loading: () => Row(
                     children: [
-                      SizedBox(
+                      const SizedBox(
                         width: 20,
                         height: 20,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       ),
-                      SizedBox(width: 12),
-                      Text('מזהה מיקום...'),
+                      const SizedBox(width: 12),
+                      Text(_t.tr('customer.home.detectingLocation')),
                     ],
                   ),
                   error: (error, stackTrace) => Text(
-                    'לא הצלחנו לזהות מיקום',
+                    _t.tr('customer.cart.locationFailed'),
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: Theme.of(context).colorScheme.error,
                     ),
@@ -437,12 +455,12 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                     TextButton.icon(
                       onPressed: () => ref.invalidate(deliveryLocationProvider),
                       icon: const Icon(Icons.refresh, size: 18),
-                      label: const Text('רענן מיקום'),
+                      label: Text(_t.tr('customer.cart.refreshLocation')),
                     ),
                     TextButton.icon(
                       onPressed: () => setState(() => _useManualAddress = true),
                       icon: const Icon(Icons.edit_location_alt, size: 18),
-                      label: const Text('הזן ידנית'),
+                      label: Text(_t.tr('customer.cart.enterManually')),
                     ),
                   ],
                 ),
@@ -458,16 +476,43 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     CartItem i,
     CartNotifier notifier,
   ) {
+    final scheme = Theme.of(context).colorScheme;
+    return Dismissible(
+      key: ValueKey('${i.menuItemId}_${i.selectedModifiers.hashCode}'),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: AlignmentDirectional.centerEnd,
+        padding: const EdgeInsetsDirectional.only(end: 20),
+        margin: const EdgeInsetsDirectional.only(bottom: DesignTokens.spacingSm),
+        decoration: BoxDecoration(
+          color: scheme.error,
+          borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
+        ),
+        child: Icon(Icons.delete_outline, color: scheme.onError),
+      ),
+      confirmDismiss: (_) async {
+        notifier.setQty(i.menuItemId, i.name, i.basePrice, i.selectedModifiers, 0);
+        return false; // We handle it manually above
+      },
+      child: _buildCartItemContent(context, i, notifier),
+    );
+  }
+
+  Widget _buildCartItemContent(
+    BuildContext context,
+    CartItem i,
+    CartNotifier notifier,
+  ) {
     final modsText =
         i.selectedModifiers != null && i.selectedModifiers!.isNotEmpty
         ? i.selectedModifiers!
-              .map((s) => '${s.name}${s.price > 0 ? ' +${s.price} ₪' : ''}')
+              .map((s) => '${s.name}${s.price > 0 ? ' +${formatPrice(s.price)}' : ''}')
               .join(', ')
         : null;
     final scheme = Theme.of(context).colorScheme;
     return Container(
       margin: const EdgeInsetsDirectional.only(bottom: DesignTokens.spacingSm),
-      padding: const EdgeInsets.all(DesignTokens.spacingMd),
+      padding: const EdgeInsetsDirectional.all(DesignTokens.spacingMd),
       decoration: BoxDecoration(
         color: scheme.surface,
         borderRadius:
@@ -489,7 +534,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                 ),
                 if (modsText != null)
                   Padding(
-                    padding: const EdgeInsets.only(top: 4),
+                    padding: const EdgeInsetsDirectional.only(top: 4),
                     child: Text(
                       modsText,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -502,7 +547,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                   ),
                 const SizedBox(height: 4),
                 Text(
-                  '${i.quantity} x ${i.price.toStringAsFixed(0)} ₪',
+                  '${i.quantity} x ${formatPrice(i.price)}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -514,7 +559,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Semantics(
-                label: 'הפחת כמות',
+                label: _t.tr('common.decreaseQty'),
                 child: IconButton(
                   icon: const Icon(Icons.remove),
                   onPressed: () => notifier.setQty(
@@ -538,7 +583,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                 ),
               ),
               Semantics(
-                label: 'הוסף כמות',
+                label: _t.tr('common.increaseQty'),
                 child: IconButton(
                   icon: const Icon(Icons.add),
                   onPressed: () => notifier.addWithModifiers(
@@ -562,11 +607,85 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     );
   }
 
+  Widget _buildOrderTypeSection(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsetsDirectional.all(DesignTokens.spacingLg),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
+        boxShadow: DesignTokens.cardShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            _t.tr('customer.cart.orderType'),
+            style: Theme.of(context)
+                .textTheme
+                .titleSmall
+                ?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: DesignTokens.spacingMd),
+          SegmentedButton<String>(
+            segments: [
+              ButtonSegment(
+                value: 'delivery',
+                icon: const Icon(Icons.delivery_dining),
+                label: Text(_t.tr('common.deliveryLabel')),
+              ),
+              ButtonSegment(
+                value: 'pickup',
+                icon: const Icon(Icons.store),
+                label: Text(_t.tr('common.pickup')),
+              ),
+            ],
+            selected: {_orderType},
+            onSelectionChanged: (v) => setState(() => _orderType = v.first),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPaymentMethodSection(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsetsDirectional.all(DesignTokens.spacingLg),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
+        boxShadow: DesignTokens.cardShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            _t.tr('customer.cart.paymentMethod'),
+            style: Theme.of(context)
+                .textTheme
+                .titleSmall
+                ?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: DesignTokens.spacingMd),
+          SegmentedButton<String>(
+            segments: [
+              ButtonSegment(value: 'cash', icon: const Icon(Icons.money), label: Text(_t.tr('common.cash'))),
+              ButtonSegment(value: 'credit_card', icon: const Icon(Icons.credit_card), label: Text(_t.tr('common.creditCard'))),
+            ],
+            selected: {_paymentMethod},
+            onSelectionChanged: (v) => setState(() => _paymentMethod = v.first),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildPromoSection(BuildContext context, double subtotal) {
     final isNarrow = MediaQuery.sizeOf(context).width < 400;
     final showField = _promoExpanded || _promoDiscount > 0;
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsetsDirectional.only(top: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -574,7 +693,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             TextButton.icon(
               onPressed: () => setState(() => _promoExpanded = true),
               icon: const Icon(Icons.local_offer_outlined, size: 20),
-              label: const Text('יש לך קוד הנחה? הוסף'),
+              label: Text(_t.tr('customer.cart.promoHint')),
             )
           else ...[
             if (isNarrow)
@@ -584,7 +703,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                   TextField(
                     controller: _promoController,
                     decoration: InputDecoration(
-                      hintText: 'קוד הנחה',
+                      hintText: _t.tr('customer.cart.promoCode'),
                       filled: true,
                       fillColor: Theme.of(context).colorScheme.surface,
                       border: OutlineInputBorder(
@@ -605,11 +724,11 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                             _promoError = null;
                             _promoExpanded = false;
                           }),
-                          child: const Text('הסר קוד'),
+                          child: Text(_t.tr('customer.cart.removeCode')),
                         ),
                       const Spacer(),
                       FilledButton.tonal(
-                        onPressed: _promoChecking
+                        onPressed: (_promoChecking || _promoDiscount > 0)
                             ? null
                             : () => _applyPromo(subtotal),
                         child: _promoChecking
@@ -620,7 +739,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                                   strokeWidth: 2,
                                 ),
                               )
-                            : const Text('החל'),
+                            : Text(_t.tr('customer.cart.apply')),
                       ),
                     ],
                   ),
@@ -633,7 +752,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                     child: TextField(
                       controller: _promoController,
                       decoration: InputDecoration(
-                        hintText: 'קוד הנחה',
+                        hintText: _t.tr('customer.cart.promoCode'),
                         filled: true,
                         fillColor: Theme.of(context).colorScheme.surface,
                         border: OutlineInputBorder(
@@ -652,11 +771,11 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                         _promoError = null;
                         _promoExpanded = false;
                       }),
-                      child: const Text('הסר'),
+                      child: Text(_t.tr('customer.cart.remove')),
                     ),
                   const SizedBox(width: 8),
                   FilledButton.tonal(
-                    onPressed: _promoChecking
+                    onPressed: (_promoChecking || _promoDiscount > 0)
                         ? null
                         : () => _applyPromo(subtotal),
                     child: _promoChecking
@@ -665,7 +784,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                             height: 20,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text('החל'),
+                        : Text(_t.tr('customer.cart.apply')),
                   ),
                 ],
               ),
@@ -679,13 +798,152 @@ class _CartScreenState extends ConsumerState<CartScreen> {
               ),
             if (_promoDiscount > 0)
               Text(
-                'הנחה: -$_promoDiscount ₪',
+                '${_t.tr('customer.cart.discount')}: -${formatPrice(_promoDiscount)}',
                 style: Theme.of(
                   context,
                 ).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.primary),
               ),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildPriceBreakdown(
+    BuildContext context,
+    double subtotal,
+    double deliveryFee,
+    double total,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final isPickup = _orderType == 'pickup';
+
+    Widget row(String label, double amount, {bool bold = false, Color? color}) {
+      final style = bold
+          ? Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: color)
+          : Theme.of(context).textTheme.bodyMedium?.copyWith(color: color ?? scheme.onSurface);
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(label, style: style),
+            Text(
+              '${amount < 0 ? '-' : ''}${formatPrice(amount.abs())}',
+              style: style,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Card(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(DesignTokens.radiusMd)),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.all(DesignTokens.spacingLg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            row(_t.tr('customer.cart.subtotal'), subtotal),
+            if (!isPickup) ...[
+              if (!_etaLoaded)
+                ShimmerSkeleton(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: 4),
+                      SkeletonBox(
+                        height: 16,
+                        width: 200,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      const SizedBox(height: 8),
+                      SkeletonBox(
+                        height: 16,
+                        width: 140,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      const SizedBox(height: 4),
+                    ],
+                  ),
+                )
+              else
+                row(
+                  _t.tr('customer.cart.deliveryFee'),
+                  deliveryFee,
+                ),
+            ],
+            if (_promoDiscount > 0)
+              row(_t.tr('customer.cart.discountEmoji'), -_promoDiscount, color: Colors.green[700]),
+            const Divider(height: 20),
+            row(_t.tr('customer.cart.totalPayment'), total, bold: true),
+            if (_etaLoaded && _etaMinutes != null && !isPickup)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(top: 8),
+                child: Row(
+                  children: [
+                    Icon(Icons.schedule, size: 16, color: scheme.onSurfaceVariant),
+                    const SizedBox(width: 6),
+                    Text(
+                      _t.tr('customer.cart.estimatedArrival', args: {'minutes': '$_etaMinutes'}),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStickyCheckout(BuildContext context, double total) {
+    final scheme = Theme.of(context).colorScheme;
+    return SafeArea(
+      child: Container(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 12),
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          boxShadow: [
+            BoxShadow(
+              color: scheme.shadow.withValues(alpha: 0.1),
+              blurRadius: 8,
+              offset: const Offset(0, -2),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_t.tr('common.total'), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                Text(
+                  formatPrice(total),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: FilledButton(
+                onPressed: _loading ? null : _checkout,
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
+                  ),
+                ),
+                child: _loading
+                    ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                    : Text(_t.tr('customer.cart.orderNow'), style: const TextStyle(fontSize: 16)),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

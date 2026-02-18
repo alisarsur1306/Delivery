@@ -49,5 +49,7 @@
 	<string>האפליקציה משתמשת במיקומך כדי להציג מסעדות בקרבתך ולחשב כתובת ומשלוח</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>נדרש לעיתים לחישוב כתובת משלוח מדויקת. האפליקציה אינה עוקבת אחריך ברקע.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>

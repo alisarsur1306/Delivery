@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:delivery_common/delivery_common.dart';
+import 'package:delivery_ui/delivery_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -29,7 +30,54 @@ class _AuthScreenState extends State<AuthScreen> {
     super.dispose();
   }
 
+  static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+  Future<void> _forgotPassword() async {
+    final email = _email.text.trim();
+    if (email.isEmpty) {
+      showCustomSnackBar(
+        context,
+        message: AuthStrings.emailInvalid,
+        variant: SnackBarVariant.error,
+      );
+      return;
+    }
+    try {
+      await DeliverySupabase.auth.resetPasswordForEmail(email);
+      if (mounted) {
+        showCustomSnackBar(
+          context,
+          message: AuthStrings.resetPasswordSent,
+          variant: SnackBarVariant.info,
+          duration: const Duration(seconds: 5),
+        );
+      }
+    } catch (e) {
+      debugPrint('customer auth resetPasswordForEmail error: $e');
+      if (mounted) {
+        showCustomSnackBar(
+          context,
+          message: AuthStrings.resetPasswordError,
+          variant: SnackBarVariant.error,
+        );
+      }
+    }
+  }
+
   Future<void> _submit() async {
+    final email = _email.text.trim();
+    if (!_emailRegex.hasMatch(email)) {
+      showCustomSnackBar(
+        context,
+        message: AuthStrings.emailInvalid,
+        variant: SnackBarVariant.error,
+      );
+      return;
+    }
+    if (_password.text.length < 6) {
+      setState(() => _error = globalTranslationService.tr('auth.errorPasswordTooShort'));
+      return;
+    }
     setState(() {
       _error = null;
       _loading = true;
@@ -67,8 +115,8 @@ class _AuthScreenState extends State<AuthScreen> {
                   'status': 'signed_up',
                 });
               }
-            } catch (_) {
-              /* ignore */
+            } catch (e) {
+              debugPrint('customer auth referral upsert error: $e');
             }
           }
           if (mounted) {
@@ -82,111 +130,123 @@ class _AuthScreenState extends State<AuthScreen> {
             });
           }
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'נשלח אליך אימייל לאימות. לחץ על הקישור באימייל כדי להשלים ההרשמה.',
-                ),
-              ),
+            showCustomSnackBar(
+              context,
+              message: globalTranslationService.tr('auth.verificationEmailSent'),
+              variant: SnackBarVariant.info,
+              duration: const Duration(seconds: 5),
             );
           }
         }
       }
     } on AuthException catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _error = authErrorMessage(e.message);
           _loading = false;
         });
-    } catch (_) {
-      if (mounted)
+      }
+    } catch (e) {
+      debugPrint('customer auth sign in/up error: $e');
+      if (mounted) {
         setState(() {
           _error = AuthStrings.somethingWentWrong;
           _loading = false;
         });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_isLogin ? AuthStrings.signIn : AuthStrings.createAccount),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                key: const Key('auth_email'),
-                controller: _email,
-                decoration: const InputDecoration(labelText: AuthStrings.email),
-                keyboardType: TextInputType.emailAddress,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                key: const Key('auth_password'),
-                controller: _password,
-                decoration: InputDecoration(
-                  labelText: AuthStrings.password,
-                  suffixIcon: Semantics(
-                    label: 'הצג או הסתר סיסמה',
-                    child: IconButton(
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_off
-                            : Icons.visibility,
-                      ),
-                      onPressed: () =>
+    return Semantics(
+      identifier: 'auth_screen',
+      label: _isLogin ? AuthStrings.signIn : AuthStrings.createAccount,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_isLogin ? AuthStrings.signIn : AuthStrings.createAccount),
+        ),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsetsDirectional.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  identifier: 'auth_email_field',
+                  label: AuthStrings.email,
+                  child: TextInputField(
+                    key: const Key('auth_email'),
+                    controller: _email,
+                    label: AuthStrings.email,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Semantics(
+                  identifier: 'auth_password_field',
+                  label: AuthStrings.password,
+                  child: TextInputField(
+                    key: const Key('auth_password'),
+                    controller: _password,
+                    label: AuthStrings.password,
+                    obscureText: _obscurePassword,
+                    suffixIcon: Semantics(
+                  label: globalTranslationService.tr('auth.showHidePassword'),
+                  child: IconButton(
+                    icon: Icon(
+                      _obscurePassword
+                          ? Icons.visibility_off
+                          : Icons.visibility,
+                    ),
+                    onPressed: () =>
                           setState(() => _obscurePassword = !_obscurePassword),
                     ),
                   ),
                 ),
-                obscureText: _obscurePassword,
               ),
-              if (!_isLogin) ...[
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _name,
-                  decoration: const InputDecoration(
-                    labelText: AuthStrings.fullNameOptional,
+              if (_isLogin)
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton(
+                    onPressed: _forgotPassword,
+                    child: Text(AuthStrings.forgotPassword),
                   ),
                 ),
+              if (!_isLogin) ...[
                 const SizedBox(height: 16),
-                TextField(
+                TextInputField(
+                  controller: _name,
+                  label: AuthStrings.fullNameOptional,
+                ),
+                const SizedBox(height: 16),
+                TextInputField(
                   controller: _referralCode,
-                  decoration: const InputDecoration(
-                    labelText: AuthStrings.referralCodeOptional,
-                  ),
+                  label: AuthStrings.referralCodeOptional,
                 ),
               ],
               if (_error != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                  padding: const EdgeInsetsDirectional.only(top: 16),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
                   ),
                 ),
               const SizedBox(height: 24),
-              FilledButton(
+              LoadingButton(
                 key: const Key('auth_submit'),
-                onPressed: _loading ? null : _submit,
-                child: _loading
-                    ? const SizedBox(
-                        height: 24,
-                        width: 24,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(
-                        _isLogin
-                            ? AuthStrings.signInButton
-                            : AuthStrings.signUpButton,
-                      ),
+                label: _isLogin
+                    ? AuthStrings.signInButton
+                    : AuthStrings.signUpButton,
+                isLoading: _loading,
+                onPressed: _submit,
               ),
               TextButton(
                 onPressed: () => setState(() {
@@ -203,6 +263,7 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
         ),
       ),
+    ),
     );
   }
 }

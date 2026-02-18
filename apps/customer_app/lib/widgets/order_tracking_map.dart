@@ -4,6 +4,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:delivery_common/delivery_common.dart';
 import 'package:delivery_ui/delivery_ui.dart';
 
+final _t = globalTranslationService;
+
 /// Live map showing courier location, restaurant, and optionally delivery address.
 /// [liveCourierLocation] overrides order.courierLocation when provided (from Realtime).
 class OrderTrackingMapWidget extends StatelessWidget {
@@ -24,12 +26,9 @@ class OrderTrackingMapWidget extends StatelessWidget {
     final status = order.status.toUpperCase();
 
     if (hasCourier && status == 'READY_FOR_PICKUP') {
-      return 'השליח בדרך למסעדה';
+      return _t.tr('deliveryProgress.courierHeadingToRestaurant');
     }
-    if (hasCourier && status == 'OUT_FOR_DELIVERY') {
-      return 'המיקום יתעדכן כשהשליח יצא לדרך';
-    }
-    return 'המיקום יתעדכן כשהשליח יצא לדרך';
+    return _t.tr('deliveryProgress.locationWillUpdate');
   }
 
   @override
