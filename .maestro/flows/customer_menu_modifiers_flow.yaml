@@ -1,0 +1,77 @@
+# Customer: Browse menu and add item WITH modifiers to cart.
+# Tests the modifier sheet, modifier group selection, and cart update.
+# Requires: At least one restaurant with menu items that have modifiers.
+# Run: maestro test .maestro/flows/customer_menu_modifiers_flow.yaml
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_mods_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 25000
+
+# Open first restaurant
+- tapOn:
+    text: "פיצה בראנץ"
+    index: 0
+- extendedWaitUntil:
+    visible: "Increase quantity|הוסף כמות"
+    timeout: 15000
+- takeScreenshot: customer_mods_02_menu
+
+# Look for an item with modifiers indicator ("תוספות")
+# Try tapping a menu item that shows modifiers
+- runFlow:
+    when:
+      visible: "תוספות"
+    commands:
+      # Tap on the item with modifiers
+      - tapOn:
+          text: "תוספות"
+          index: 0
+      - extendedWaitUntil:
+          visible: "הוסף לעגלה"
+          timeout: 5000
+      - takeScreenshot: customer_mods_03_modifier_sheet
+      # Tap "Add to Cart" in the modifier sheet
+      - tapOn: "הוסף לעגלה"
+      - takeScreenshot: customer_mods_04_added_with_modifiers
+
+# If no modifiers found, add a regular item
+- runFlow:
+    when:
+      notVisible: "תוספות"
+    commands:
+      - tapOn:
+          text: "Increase quantity|הוסף כמות"
+          index: 0
+      - takeScreenshot: customer_mods_04_added_regular
+
+# Verify cart button shows
+- runFlow:
+    when:
+      visible: "Show cart|הצג עגלה"
+    commands:
+      - assertVisible: "Show cart|הצג עגלה"
+      - takeScreenshot: customer_mods_05_cart_visible
+
+# Open cart to verify item
+- tapOn: "Show cart|הצג עגלה"
+- extendedWaitUntil:
+    visible: "Checkout|השלמת הזמנה"
+    timeout: 8000
+- takeScreenshot: customer_mods_06_cart_with_item

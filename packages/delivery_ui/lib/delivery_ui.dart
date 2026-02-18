@@ -1,5 +1,6 @@
 library delivery_ui;
 
+export 'src/accessibility_contact.dart';
 export 'src/responsive.dart';
 export 'theme/app_theme.dart';
 export 'theme/design_tokens.dart';
@@ -23,3 +24,5 @@ export 'widgets/search_bar_custom.dart';
 export 'widgets/expandable_section.dart';
 export 'widgets/stats_tile.dart';
 export 'widgets/timeline_widget.dart';
+export 'widgets/confirm_dialog.dart';
+export 'widgets/language_picker.dart';

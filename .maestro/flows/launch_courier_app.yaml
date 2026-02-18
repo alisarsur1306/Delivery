@@ -1,0 +1,7 @@
+# פתיחת אפליקציית שליח (Courier) + צילום מסך
+# Android: maestro test .maestro/flows/launch_courier_app.yaml
+# iOS: שנה appId ל־com.delivery.courierApp והרץ על סימולטור
+appId: com.delivery.courierApp
+---
+- launchApp
+- takeScreenshot: courier_app_launch

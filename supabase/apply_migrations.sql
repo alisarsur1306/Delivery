@@ -1,3 +1,4 @@
+-- Migrations are applied only via Supabase (no backend): Supabase MCP (apply_migration / execute_sql), SQL Editor, or supabase db push.
 -- Run this file once in Supabase Dashboard → SQL Editor (New query) if the project is brand new.
 -- If you already ran some migrations, run only the remaining ones from supabase/migrations/ in order:
 --   20260115000001_initial_schema.sql

@@ -1,0 +1,20 @@
+appId: com.delivery.partnerApp
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Email"
+    timeout: 15000
+- tapOn:
+    text: "Email"
+    index: 0
+- inputText: "demo.partner@delivery.test"
+- tapOn:
+    text: "Password"
+    index: 0
+- inputText: "DemoPartner123!"
+- tapOn: "Sign In"
+- extendedWaitUntil:
+    visible: "הגדרות מסעדה|Restaurant Settings|Orders|הזמנות"
+    timeout: 30000
+- takeScreenshot: partner_login_ios_success

@@ -1,0 +1,68 @@
+# בדיקה מקיפה על iOS Simulator
+# סדר כניסה: לחיצה על שדה אימייל → הזנת אימייל → לחיצה על שדה סיסמה → הזנת סיסמה → לחיצה על התחבר
+# תמיכה בעברית (אימייל/סיסמה/התחבר) ובאנגלית (Email/Password/Sign In)
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: 01_launch
+
+# 1. לחיצה על מקום האימייל והזנת האימייל (בסימולטור לרוב באנגלית: Email)
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 12000
+- tapOn:
+    text: "Email"
+    index: 0
+- inputText: "demo.customer@delivery.test"
+
+# 2. לחיצה על מקום הסיסמה והזנת הסיסמה
+- tapOn:
+    text: "Password"
+    index: 0
+- inputText: "DemoCustomer123!"
+
+# 3. לחיצה על Sign In (התחבר)
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Delivery|הזמנות|Orders|ראשי|Home|כל המסעדות|All Restaurants|Search restaurants|חיפוש מסעדות|Recently ordered from"
+    timeout: 25000
+- takeScreenshot: 02_after_login
+
+# בחירת מסעדה ראשונה (לחיצה על כרטיס – טקסט או נקודה; iOS חושף ETA שונה)
+- tapOn:
+    text: "דק׳|min|55 min|הוסף למועדפים|All Restaurants"
+    index: 0
+    optional: true
+- tapOn:
+    point: "20%, 45%"
+- extendedWaitUntil:
+    visible: "הצג עגלה|Show cart|הוסף לעגלה|Add to cart"
+    timeout: 10000
+- takeScreenshot: 03_menu
+
+# הוספת מנה
+- tapOn:
+    text: "הוסף כמות|Increase quantity"
+    index: 0
+- extendedWaitUntil:
+    visible: "הצג עגלה|Show cart"
+    timeout: 3000
+- tapOn: "הצג עגלה|Show cart"
+- takeScreenshot: 04_cart
+
+# השלמת הזמנה: איסוף עצמי + מזומן (תמיכה בעברית ואנגלית)
+- assertVisible: "השלמת הזמנה|Checkout"
+- tapOn: "איסוף עצמי|Self Pickup"
+- tapOn: "הזמן עכשיו|Order Now"
+- extendedWaitUntil:
+    visible: "לאשר הזמנה?|Confirm order?"
+    timeout: 5000
+- tapOn: "הזמן|Order"
+- extendedWaitUntil:
+    visible: "ההזמנה נשלחה בהצלחה!|Order placed successfully!"
+    timeout: 15000
+- takeScreenshot: 05_order_success

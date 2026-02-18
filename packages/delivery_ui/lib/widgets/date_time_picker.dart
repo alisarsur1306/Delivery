@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:delivery_common/delivery_common.dart';
 
 import '../theme/design_tokens.dart';
 
@@ -56,7 +57,7 @@ class DateTimePickerField extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Semantics(
-      label: semanticLabel ?? label ?? 'בחירת תאריך ושעה',
+      label: semanticLabel ?? label ?? globalTranslationService.tr('ui.dateTimePicker'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -76,7 +77,7 @@ class DateTimePickerField extends StatelessWidget {
                   label: Text(
                     value != null
                         ? '${value!.day}/${value!.month}/${value!.year}'
-                        : 'תאריך',
+                        : globalTranslationService.tr('ui.date'),
                   ),
                 ),
               ),
@@ -88,7 +89,7 @@ class DateTimePickerField extends StatelessWidget {
                   label: Text(
                     value != null
                         ? '${value!.hour.toString().padLeft(2, '0')}:${value!.minute.toString().padLeft(2, '0')}'
-                        : 'שעה',
+                        : globalTranslationService.tr('ui.time'),
                   ),
                 ),
               ),

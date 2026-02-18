@@ -64,7 +64,9 @@ class MenuEditorScreen extends ConsumerWidget {
                         Semantics(
                           label: _t.tr('partnerMenu.addItem'),
                           child: IconButton(
-                            icon: const Icon(Icons.add),
+                            // Task 2.3: add icons use primary color.
+                            icon: Icon(Icons.add_circle_outline,
+                                color: Theme.of(context).colorScheme.primary),
                             onPressed: () => _addItem(
                               context,
                               ref,
@@ -77,7 +79,9 @@ class MenuEditorScreen extends ConsumerWidget {
                         Semantics(
                           label: _t.tr('partnerMenu.deleteCategory'),
                           child: IconButton(
-                            icon: const Icon(Icons.delete),
+                            // Task 2.3: delete icons use error color.
+                            icon: Icon(Icons.delete_outline,
+                                color: Theme.of(context).colorScheme.error),
                             onPressed: () async {
                               final confirmed = await showConfirmDialog(
                                 context,
@@ -189,7 +193,9 @@ class MenuEditorScreen extends ConsumerWidget {
           Semantics(
             label: _t.tr('partnerMenu.deleteItem'),
             child: IconButton(
-              icon: const Icon(Icons.delete),
+              // Task 2.3: delete icons use error color.
+              icon: Icon(Icons.delete_outline,
+                  color: Theme.of(context).colorScheme.error),
               onPressed: () async {
                 final confirmed = await showConfirmDialog(
                   context,
@@ -467,6 +473,8 @@ class _ModifierEditorSheet extends StatefulWidget {
 
 class _ModifierEditorSheetState extends State<_ModifierEditorSheet> {
   late List<ModifierGroup> _groups;
+  // Task 2.2: track whether the modifier editor has unsaved changes.
+  bool _modifiersDirty = false;
 
   @override
   void initState() {
@@ -487,6 +495,7 @@ class _ModifierEditorSheetState extends State<_ModifierEditorSheet> {
   void _addGroup() {
     final id = 'g_${DateTime.now().millisecondsSinceEpoch}';
     setState(() {
+      _modifiersDirty = true;
       _groups.add(
         ModifierGroup(id: id, name: _t.tr('partnerMenu.newGroup'), min: 0, max: 1, options: []),
       );
@@ -494,17 +503,24 @@ class _ModifierEditorSheetState extends State<_ModifierEditorSheet> {
   }
 
   void _removeGroup(int idx) {
-    setState(() => _groups.removeAt(idx));
+    setState(() {
+      _modifiersDirty = true;
+      _groups.removeAt(idx);
+    });
   }
 
   void _updateGroup(int idx, ModifierGroup g) {
-    setState(() => _groups[idx] = g);
+    setState(() {
+      _modifiersDirty = true;
+      _groups[idx] = g;
+    });
   }
 
   void _addOption(int groupIdx) {
     final g = _groups[groupIdx];
     final optId = 'o_${DateTime.now().millisecondsSinceEpoch}';
     setState(() {
+      _modifiersDirty = true;
       _groups[groupIdx] = ModifierGroup(
         id: g.id,
         name: g.name,
@@ -522,6 +538,7 @@ class _ModifierEditorSheetState extends State<_ModifierEditorSheet> {
     final g = _groups[groupIdx];
     final opts = List<ModifierOption>.from(g.options)..removeAt(optIdx);
     setState(() {
+      _modifiersDirty = true;
       _groups[groupIdx] = ModifierGroup(
         id: g.id,
         name: g.name,
@@ -536,6 +553,7 @@ class _ModifierEditorSheetState extends State<_ModifierEditorSheet> {
     final g = _groups[groupIdx];
     final opts = List<ModifierOption>.from(g.options)..[optIdx] = opt;
     setState(() {
+      _modifiersDirty = true;
       _groups[groupIdx] = ModifierGroup(
         id: g.id,
         name: g.name,
@@ -544,6 +562,24 @@ class _ModifierEditorSheetState extends State<_ModifierEditorSheet> {
         options: opts,
       );
     });
+  }
+
+  // Task 2.2: show confirmation dialog if there are unsaved modifier changes.
+  Future<void> _handleCancel() async {
+    if (!_modifiersDirty) {
+      widget.onCancel();
+      return;
+    }
+    final discard = await showConfirmDialog(
+      context,
+      title: _t.tr('partner.unsavedChanges'),
+      message: _t.tr('partner.unsavedChangesMessage'),
+      confirmLabel: _t.tr('partner.discardChanges'),
+      isDestructive: true,
+    );
+    if (discard && context.mounted) {
+      widget.onCancel();
+    }
   }
 
   @override
@@ -614,14 +650,18 @@ class _ModifierEditorSheetState extends State<_ModifierEditorSheet> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
+                  // Task 2.2: use _handleCancel to guard unsaved changes.
                   TextButton(
-                    onPressed: widget.onCancel,
+                    onPressed: _handleCancel,
                     child: Text(_t.tr('common.cancel')),
                   ),
                   const SizedBox(width: 8),
                   FilledButton(
-                    onPressed: () =>
-                        widget.onSave(MenuItemModifiers(groups: _groups)),
+                    onPressed: () {
+                      // Task 2.2: reset dirty flag on save.
+                      setState(() => _modifiersDirty = false);
+                      widget.onSave(MenuItemModifiers(groups: _groups));
+                    },
                     child: Text(_t.tr('common.save')),
                   ),
                 ],

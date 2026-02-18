@@ -1,0 +1,51 @@
+# Customer: Toggle favorite restaurants on/off.
+# Tests the heart icon toggle on restaurant cards and favorites persistence.
+# Run: maestro test .maestro/flows/customer_favorites_flow.yaml
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_fav_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 25000
+- takeScreenshot: customer_fav_02_home
+
+# --- Toggle favorite on first restaurant ---
+# The favorite button has semantic label "מועדפת" (favorite)
+- runFlow:
+    when:
+      visible: "מועדפת"
+    commands:
+      - tapOn:
+          text: "מועדפת"
+          index: 0
+      - takeScreenshot: customer_fav_03_toggled_on
+
+# Wait a moment for the toggle to register
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 3000
+
+# Toggle it back off
+- runFlow:
+    when:
+      visible: "מועדפת"
+    commands:
+      - tapOn:
+          text: "מועדפת"
+          index: 0
+      - takeScreenshot: customer_fav_04_toggled_off

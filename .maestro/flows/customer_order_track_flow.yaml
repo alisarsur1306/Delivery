@@ -1,0 +1,72 @@
+# Customer: login → Orders → open first order → Order track screen (status/rate).
+# Requires at least one order in DB for the demo customer. If no orders, flow stops at orders list.
+# Run: maestro test .maestro/flows/customer_order_track_flow.yaml
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_track_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 25000
+- takeScreenshot: customer_track_02_home
+
+# Orders tab (2nd tab; point tap for iOS)
+- waitForAnimationToEnd:
+    timeout: 1000
+- tapOn:
+    point: "37%, 92%"
+- extendedWaitUntil:
+    visible: "My Orders|ההזמנות שלי"
+    timeout: 12000
+- takeScreenshot: customer_track_03_orders
+
+# Open first order (tap on order card – use "לפרטי ההזמנה" or first status/number visible)
+- runFlow:
+    when:
+      visible: "Active|פעילות"
+    commands:
+      - tapOn:
+          text: "Active|פעילות"
+          index: 0
+      - extendedWaitUntil:
+          visible: "History|היסטוריה"
+          timeout: 5000
+- runFlow:
+    when:
+      visible: "לפרטי ההזמנה"
+    commands:
+      - tapOn:
+          text: "לפרטי ההזמנה"
+          index: 0
+      - extendedWaitUntil:
+          visible: "סטטוס הזמנה"
+          timeout: 10000
+      - takeScreenshot: customer_track_04_order_track
+      - back
+- runFlow:
+    when:
+      visible: "סטטוס הזמנה"
+    commands:
+      - takeScreenshot: customer_track_04_order_track
+      - back
+
+# If "דרג את ההזמנה" is visible (delivered order), we could tap it – covered in rate_order flow
+- runFlow:
+    when:
+      visible: "דרג את ההזמנה"
+    commands:
+      - takeScreenshot: customer_track_05_rate_cta

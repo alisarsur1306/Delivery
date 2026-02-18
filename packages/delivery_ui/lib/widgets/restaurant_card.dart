@@ -61,8 +61,7 @@ class RestaurantCard extends StatelessWidget {
               children: [
                 // ── Image area ──────────────────────────────────────────
                 if (compact)
-                  AspectRatio(
-                    aspectRatio: 1,
+                  Expanded(
                     child: _buildImageStack(context, scheme),
                   )
                 else

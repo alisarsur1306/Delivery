@@ -1,0 +1,14 @@
+{
+  "id": "TRACK-006-ux-audit-medium",
+  "name": "UX Audit — Remaining High & Medium Priority Fixes",
+  "status": "in_progress",
+  "created": "2026-02-18",
+  "current_step": "EXECUTE",
+  "step_status": "IN_PROGRESS",
+  "superpower_enhanced": true,
+  "technical": false,
+  "apps_affected": ["customer_app", "partner_app", "courier_app", "admin_app"],
+  "fix_iterations": 0,
+  "commits": [],
+  "notes": "Remaining 23 items from UX audit after TRACK-005. Defers FCM (infrastructure), onboarding screens, and contact courier/restaurant (requires messaging backend)."
+}

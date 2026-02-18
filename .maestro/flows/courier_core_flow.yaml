@@ -1,0 +1,44 @@
+# Courier app core smoke: login + navigation to Available/Active/Accessibility.
+appId: com.delivery.courierApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: courier_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.courier@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCourier123!"
+- hideKeyboard
+- tapOn: "התחבר|Sign In"
+- extendedWaitUntil:
+    visible: "משלוחים פנויים|Available Deliveries|התחבר לקבלת משלוחים|Connect to receive"
+    timeout: 25000
+- takeScreenshot: courier_02_home
+
+# Available deliveries
+- tapOn: "משלוחים פנויים"
+- extendedWaitUntil:
+    visible: "משלוחים פנויים|Available Deliveries"
+    timeout: 10000
+- takeScreenshot: courier_03_available
+- back
+
+# Active delivery
+- tapOn: "המשלוח הפעיל"
+- extendedWaitUntil:
+    visible: "המשלוח הפעיל"
+    timeout: 10000
+- takeScreenshot: courier_04_active
+- back
+
+# Accessibility
+- tapOn: "הצהרת נגישות"
+- extendedWaitUntil:
+    visible: "יצירת קשר"
+    timeout: 10000
+- takeScreenshot: courier_05_accessibility

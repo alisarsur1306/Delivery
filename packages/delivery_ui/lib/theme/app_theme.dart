@@ -3,6 +3,17 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'design_tokens.dart';
 
+/// Per-app color scheme presets.
+enum AppColorScheme {
+  customer(Color(0xFF2E7D32)), // green
+  courier(Color(0xFFF57F17)),  // orange
+  admin(Color(0xFF3949AB)),    // indigo
+  partner(Color(0xFF2E7D32));  // green
+
+  const AppColorScheme(this.seedColor);
+  final Color seedColor;
+}
+
 /// Semantic design system for Delivery platform (Israel 2026).
 /// Inspired by Caffein, Coffee Shop, Food Delivery templates.
 /// Heebo for headings/buttons, Assistant for body; RTL-friendly; Light/Dark.
@@ -14,8 +25,9 @@ class AppTheme {
   static ThemeData getAppTheme({
     required bool isDark,
     Color? seedColor,
+    AppColorScheme? scheme,
   }) {
-    final seed = seedColor ?? Colors.blue;
+    final seed = seedColor ?? scheme?.seedColor ?? Colors.blue;
     final colorScheme = isDark
         ? ColorScheme.fromSeed(
             seedColor: seed,

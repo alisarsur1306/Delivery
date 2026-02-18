@@ -557,6 +557,32 @@ class _OpeningHoursSheetState extends State<_OpeningHoursSheet> {
     }
   }
 
+  /// Task 2.1: Copy the first enabled day's open/close times to all 7 days.
+  /// If no day is enabled, copies day 0's times.
+  void _copyHoursToAllDays() {
+    final source = _hours.entries
+            .firstWhere(
+              (e) => e.value.enabled,
+              orElse: () => _hours.entries.first,
+            )
+            .value;
+    setState(() {
+      for (int d = 0; d < 7; d++) {
+        _hours[d] = _DayHours(
+          enabled: _hours[d]!.enabled,
+          open: source.open,
+          close: source.close,
+        );
+      }
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(_t.tr('partnerSettings.hoursCopiedToAllDays')),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return DraggableScrollableSheet(
@@ -588,7 +614,17 @@ class _OpeningHoursSheetState extends State<_OpeningHoursSheet> {
                   style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 16),
               for (int d = 0; d < 7; d++) _buildDayRow(d),
-              const SizedBox(height: 24),
+              const SizedBox(height: 8),
+              // Task 2.1: Copy hours to all days shortcut.
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.copy_all_outlined, size: 18),
+                  label: Text(_t.tr('partnerSettings.copyHoursToAllDays')),
+                  onPressed: _copyHoursToAllDays,
+                ),
+              ),
+              const SizedBox(height: 16),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [

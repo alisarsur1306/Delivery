@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(echo:*)",
+      "Bash(/tmp/test_vis2.yaml:*)",
+      "Bash(/tmp/test_vis3.yaml:*)",
+      "Bash(/tmp/test_tap.yaml:*)",
+      "Bash(/tmp/test_contains.yaml:*)",
+      "Bash(/tmp/test_substr.yaml:*)",
+      "Bash(/tmp/test_substr2.yaml:*)",
+      "Bash(node run-migration.js:*)"
+    ],
+    "additionalDirectories": [
+      "/tmp"
+    ]
+  }
+}

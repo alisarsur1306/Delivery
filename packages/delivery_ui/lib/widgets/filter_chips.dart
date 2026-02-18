@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:delivery_common/delivery_common.dart';
 
 import '../theme/design_tokens.dart';
 
@@ -41,7 +42,7 @@ class FilterChips<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: semanticLabel ?? 'פילטרים',
+      label: semanticLabel ?? globalTranslationService.tr('ui.filters'),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsetsDirectional.fromSTEB(

@@ -18,6 +18,7 @@ class StatusChip extends StatelessWidget {
       case 'CONFIRMED':
         return scheme.primaryContainer;
       case 'REJECTED':
+      case 'CANCELLED':
         return scheme.errorContainer;
       case 'PREPARING':
         return scheme.tertiaryContainer;
@@ -27,6 +28,7 @@ class StatusChip extends StatelessWidget {
       case 'DELIVERED':
         return scheme.primaryContainer;
       default:
+        debugPrint('StatusChip: unknown status "$status"');
         return scheme.surfaceContainerHighest;
     }
   }
@@ -38,6 +40,7 @@ class StatusChip extends StatelessWidget {
       case 'CONFIRMED':
         return scheme.onPrimaryContainer;
       case 'REJECTED':
+      case 'CANCELLED':
         return scheme.onErrorContainer;
       case 'PREPARING':
         return scheme.onTertiaryContainer;
@@ -53,17 +56,20 @@ class StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Chip(
-      label: Text(
-        orderStatusLabel(status),
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: _foregroundForStatus(context),
-              fontWeight: FontWeight.w500,
-            ),
+    return Semantics(
+      label: globalTranslationService.tr('ui.statusLabel', args: {'status': orderStatusLabel(status)}),
+      child: Chip(
+        label: Text(
+          orderStatusLabel(status),
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: _foregroundForStatus(context),
+                fontWeight: FontWeight.w500,
+              ),
+        ),
+        backgroundColor: _colorForStatus(context),
+        padding: EdgeInsets.zero,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
-      backgroundColor: _colorForStatus(context),
-      padding: EdgeInsets.zero,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
   }
 }

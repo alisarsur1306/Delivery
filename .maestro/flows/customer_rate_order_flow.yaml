@@ -1,0 +1,73 @@
+# Customer: login → Orders → open a delivered order → Rate order screen → submit rating.
+# Requires at least one DELIVERED order for the demo customer. If none, flow ends at orders.
+# Run: maestro test .maestro/flows/customer_rate_order_flow.yaml
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_rate_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 25000
+
+# Orders (2nd tab; point tap for iOS)
+- waitForAnimationToEnd:
+    timeout: 1000
+- tapOn:
+    point: "37%, 92%"
+- extendedWaitUntil:
+    visible: "My Orders|ההזמנות שלי"
+    timeout: 12000
+- takeScreenshot: customer_rate_02_orders
+
+# Switch to history to find delivered orders
+- runFlow:
+    when:
+      visible: "History|היסטוריה"
+    commands:
+      - tapOn: "History|היסטוריה"
+      - extendedWaitUntil:
+          visible: "My Orders|ההזמנות שלי"
+          timeout: 8000
+- takeScreenshot: customer_rate_03_history
+
+# Open first order (tap first card – "לפרטי ההזמנה" or order content)
+- runFlow:
+    when:
+      visible: "לפרטי ההזמנה"
+    commands:
+      - tapOn:
+          text: "לפרטי ההזמנה"
+          index: 0
+      - extendedWaitUntil:
+          visible: "סטטוס הזמנה"
+          timeout: 10000
+- runFlow:
+    when:
+      visible: "דרג את ההזמנה"
+    commands:
+      - tapOn: "דרג את ההזמנה"
+      - extendedWaitUntil:
+          visible: "דירוג הזמנה"
+          timeout: 8000
+      - takeScreenshot: customer_rate_04_rate_screen
+      # Select rating (tap star area) then submit
+      - tapOn: "בחר דירוג"
+      - tapOn: "Submit|שלח"
+      - extendedWaitUntil:
+          visible: "תודה על הדירוג!"
+          timeout: 8000
+      - takeScreenshot: customer_rate_05_success

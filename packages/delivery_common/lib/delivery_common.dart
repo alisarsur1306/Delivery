@@ -8,3 +8,5 @@ export 'src/backend_client.dart';
 export 'src/result.dart';
 export 'src/strings.dart';
 export 'src/cache_manager.dart';
+export 'src/translation_service.dart';
+export 'src/locale_provider.dart';

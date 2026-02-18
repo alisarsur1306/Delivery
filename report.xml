@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<testsuites>
+  <testsuite name="Test Suite" device="iPhone 16 Pro - iOS 18.5 - 8E9D8897-11FA-48FB-BDE0-30A016D17176" tests="1" failures="1" time="19.0">
+    <testcase id="customer_navigation_flow" name="customer_navigation_flow" classname="customer_navigation_flow" time="19.0" status="ERROR">
+      <properties/>
+      <failure>Unknown error</failure>
+    </testcase>
+  </testsuite>
+</testsuites>

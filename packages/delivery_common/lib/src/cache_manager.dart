@@ -16,9 +16,14 @@ class CacheManager {
   final Map<String, CacheEntry<Object>> _store = {};
 
   /// Returns cached data or null if missing or expired.
+  /// Expired entries are removed on read to avoid unbounded growth.
   T? get<T>(String key) {
     final entry = _store[key];
-    if (entry == null || entry.isExpired) return null;
+    if (entry == null) return null;
+    if (entry.isExpired) {
+      _store.remove(key);
+      return null;
+    }
     return entry.data as T;
   }
 

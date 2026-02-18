@@ -41,15 +41,20 @@ final adminCouriersProvider = FutureProvider.autoDispose((ref) async {
   return list;
 });
 
-final adminOrdersProvider = FutureProvider.autoDispose((ref) async {
-  final statusFilter = ref.watch(adminOrdersFilterProvider);
-  final typeFilter = ref.watch(adminOrderTypeFilterProvider);
-  final dateFrom = ref.watch(adminOrdersDateFromProvider);
-  final dateTo = ref.watch(adminOrdersDateToProvider);
-  final restaurantId = ref.watch(adminOrdersRestaurantFilterProvider);
-  final paymentMethod = ref.watch(adminOrdersPaymentFilterProvider);
-  final minTotal = ref.watch(adminOrdersMinTotalProvider);
-  final maxTotal = ref.watch(adminOrdersMaxTotalProvider);
+const _ordersPageSize = 50;
+
+/// Builds and executes an orders query with the given filters and page range.
+Future<List<Order>> _fetchOrdersPage({
+  required String? statusFilter,
+  required String? typeFilter,
+  required DateTime? dateFrom,
+  required DateTime? dateTo,
+  required String? restaurantId,
+  required String? paymentMethod,
+  required double? minTotal,
+  required double? maxTotal,
+  required int offset,
+}) async {
   var query = DeliverySupabase.client
       .from('orders')
       .select('*, restaurants(id, name), order_items(*, menu_items(name))');
@@ -78,10 +83,34 @@ final adminOrdersProvider = FutureProvider.autoDispose((ref) async {
   if (maxTotal != null) {
     query = query.lte('total', maxTotal);
   }
-  final res = await query.order('created_at', ascending: false);
+  final res = await query
+      .order('created_at', ascending: false)
+      .range(offset, offset + _ordersPageSize - 1);
   return (res as List)
       .map((e) => Order.fromJson(Map<String, dynamic>.from(e)))
       .toList();
+}
+
+final adminOrdersProvider = FutureProvider.autoDispose((ref) async {
+  final statusFilter = ref.watch(adminOrdersFilterProvider);
+  final typeFilter = ref.watch(adminOrderTypeFilterProvider);
+  final dateFrom = ref.watch(adminOrdersDateFromProvider);
+  final dateTo = ref.watch(adminOrdersDateToProvider);
+  final restaurantId = ref.watch(adminOrdersRestaurantFilterProvider);
+  final paymentMethod = ref.watch(adminOrdersPaymentFilterProvider);
+  final minTotal = ref.watch(adminOrdersMinTotalProvider);
+  final maxTotal = ref.watch(adminOrdersMaxTotalProvider);
+  return _fetchOrdersPage(
+    statusFilter: statusFilter,
+    typeFilter: typeFilter,
+    dateFrom: dateFrom,
+    dateTo: dateTo,
+    restaurantId: restaurantId,
+    paymentMethod: paymentMethod,
+    minTotal: minTotal,
+    maxTotal: maxTotal,
+    offset: 0,
+  );
 });
 
 class AdminOrdersScreen extends ConsumerStatefulWidget {
@@ -94,6 +123,12 @@ class AdminOrdersScreen extends ConsumerStatefulWidget {
 class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
   StreamSubscription? _realtimeSub;
   final Set<String> _selectedOrderIds = {};
+
+  /// Accumulated orders across pages.
+  List<Order> _allOrders = [];
+  bool _hasMore = false;
+  bool _loadingMore = false;
+  int _currentOffset = 0;
 
   Future<void> _bulkAssignCourier(
     BuildContext context,
@@ -198,6 +233,37 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
         .listen((_) {
           ref.invalidate(adminOrdersProvider);
         });
+  }
+
+  /// Loads the next page of orders and appends them to [_allOrders].
+  Future<void> _loadMore() async {
+    if (_loadingMore || !_hasMore) return;
+    setState(() => _loadingMore = true);
+    final nextOffset = _currentOffset + _ordersPageSize;
+    try {
+      final page = await _fetchOrdersPage(
+        statusFilter: ref.read(adminOrdersFilterProvider),
+        typeFilter: ref.read(adminOrderTypeFilterProvider),
+        dateFrom: ref.read(adminOrdersDateFromProvider),
+        dateTo: ref.read(adminOrdersDateToProvider),
+        restaurantId: ref.read(adminOrdersRestaurantFilterProvider),
+        paymentMethod: ref.read(adminOrdersPaymentFilterProvider),
+        minTotal: ref.read(adminOrdersMinTotalProvider),
+        maxTotal: ref.read(adminOrdersMaxTotalProvider),
+        offset: nextOffset,
+      );
+      if (mounted) {
+        setState(() {
+          _allOrders = [..._allOrders, ...page];
+          _currentOffset = nextOffset;
+          _hasMore = page.length >= _ordersPageSize;
+          _loadingMore = false;
+        });
+      }
+    } catch (e) {
+      debugPrint('Error loading more orders: $e');
+      if (mounted) setState(() => _loadingMore = false);
+    }
   }
 
   Future<void> _showOrdersFilterSheet(BuildContext context, WidgetRef ref) async {

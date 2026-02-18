@@ -22,9 +22,65 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   bool _togglingOnline = false;
 
+  /// Checks location permission and, if needed, requests it.
+  /// Shows an explanation dialog before requesting. Returns true if
+  /// permission is granted (or already granted), false otherwise.
+  Future<bool> _ensureLocationPermission() async {
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.always ||
+        permission == LocationPermission.whileInUse) {
+      return true;
+    }
+
+    if (!mounted) return false;
+
+    // Show explanation dialog before requesting permission.
+    final shouldRequest = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(_t.tr('courier.locationPermissionRequired')),
+        content: Text(_t.tr('courier.locationPermissionExplanation')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(_t.tr('common.cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(_t.tr('common.confirm')),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldRequest != true || !mounted) return false;
+
+    permission = await Geolocator.requestPermission();
+    if (permission == LocationPermission.always ||
+        permission == LocationPermission.whileInUse) {
+      return true;
+    }
+
+    if (!mounted) return false;
+    showCustomSnackBar(
+      context,
+      message: _t.tr('courier.locationPermissionDenied'),
+      variant: SnackBarVariant.error,
+      duration: const Duration(seconds: 4),
+    );
+    return false;
+  }
+
   Future<void> _toggleOnline(bool value) async {
+    // When going online, ensure location permission is granted first.
+    if (value) {
+      final granted = await _ensureLocationPermission();
+      if (!granted) return;
+    }
+
     final uid = currentUserId;
     if (uid == null) return;
+    if (!mounted) return;
     setState(() => _togglingOnline = true);
     HapticFeedback.mediumImpact();
     try {

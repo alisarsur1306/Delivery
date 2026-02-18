@@ -47,7 +47,9 @@ Future<DeliveryLocation?> getCurrentDeliveryLocation() async {
         p.subLocality,
         p.locality,
         p.country,
-      ].whereType<String>().where((s) => s.isNotEmpty);
+      ]
+          .map<String>((x) => x ?? '')
+          .where((s) => s.isNotEmpty);
       if (parts.isNotEmpty) {
         address = parts.join(', ');
       }

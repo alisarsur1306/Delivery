@@ -1,0 +1,41 @@
+---
+description: ShaderMask / Gradient – אין AlignmentDirectional ב-paint callbacks
+globs: "**/*.dart"
+alwaysApply: false
+---
+
+# ShaderMask ו־LinearGradient – כיווניות
+
+## הבעיה
+
+`ShaderMask` קורא ל־`shaderCallback(bounds)` בזמן **paint**. בתוך ה-callback אין גישה ל־BuildContext, ולכן אין **Directionality** בעץ. שימוש ב־`AlignmentDirectional` ב־`LinearGradient` (למשל `begin: AlignmentDirectional(-1, 0)`) יגרום ל:
+
+```
+No TextDirection found. To resolve AlignmentDirectional properties, it must be provided with a Directionality.
+```
+
+## הפתרון
+
+ב־**gradient / shader** שנבנה בתוך `shaderCallback` או בכל callback שלא בהכרח רץ תחת `Directionality` – השתמש ב־**`Alignment`** (לא `AlignmentDirectional`):
+
+```dart
+// ❌ גורם לשגיאה כשהרכיב מוצג לפני ש-Directionality זמין
+LinearGradient(
+  begin: AlignmentDirectional(-1 - value, 0),
+  end: AlignmentDirectional(1 - value, 0),
+  ...
+).createShader(bounds);
+
+// ✅ עובד תמיד (כיוון אחיד; shimmer לא תלוי RTL)
+LinearGradient(
+  begin: Alignment(-1 - value, 0),
+  end: Alignment(1 - value, 0),
+  ...
+).createShader(bounds);
+```
+
+## כלל
+
+ב־widgets שמייצרים `Shader` (ShaderMask, CustomPaint עם gradient) – אם ה־shader נוצר ב־callback שאין בו context (למשל `shaderCallback`, `paint`) – **אל תשתמש ב־AlignmentDirectional**. השתמש ב־`Alignment` עם ערכים מספריים (-1, 0, 1).
+
+RTL יישמר בשאר ה-UI דרך `Directionality` ו־`EdgeInsetsDirectional`; אפקט shimmer/ gradient לא חייב להתהפך.

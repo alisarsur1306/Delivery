@@ -14,4 +14,9 @@ fi
 echo "Deploying Edge Functions..."
 supabase functions deploy
 
+echo "Disabling JWT verification for ETA functions (anon key allowed; auth in function)..."
+supabase functions deploy pre-checkout-eta --no-verify-jwt
+supabase functions deploy discovery-eta --no-verify-jwt
+supabase functions deploy delivery-eta --no-verify-jwt
+
 echo "Done."

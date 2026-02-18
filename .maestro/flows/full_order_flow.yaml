@@ -1,0 +1,56 @@
+# בדיקה מקיפה: כניסה, בחירת מסעדה, הוספה לעגלה, השלמת הזמנה
+# האפליקציה בעברית (locale ברירת מחדל: he). הרץ:
+#   maestro test -p web -e MAESTRO_EMAIL=... -e MAESTRO_PASSWORD=... .maestro/flows/full_order_flow.yaml
+# או על Android:
+#   maestro test -e MAESTRO_EMAIL=... -e MAESTRO_PASSWORD=... .maestro/flows/full_order_flow.yaml
+url: http://localhost:8080
+---
+- launchApp
+- takeScreenshot: 01_launch
+
+# כניסה – המתנה למסך התחברות, הזנת פרטים, הסתרת מקלדת לפני לחיצה על התחבר
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+- tapOn: "התחבר|Sign In"
+- extendedWaitUntil:
+    visible: "Delivery"
+    timeout: 25000
+- takeScreenshot: 02_after_login
+
+# בחירת מסעדה ראשונה (לחיצה על כרטיס לפי טקסט "דק׳")
+- tapOn:
+    text: "דק׳"
+    index: 0
+- extendedWaitUntil:
+    visible: "הצג עגלה"
+    timeout: 10000
+- takeScreenshot: 03_menu
+
+# הוספת מנה (כפתור "הוסף כמות" הראשון)
+- tapOn:
+    text: "הוסף כמות"
+    index: 0
+- extendedWaitUntil:
+    visible: "הצג עגלה"
+    timeout: 3000
+- tapOn: "הצג עגלה"
+- takeScreenshot: 04_cart
+
+# השלמת הזמנה: איסוף עצמי + מזומן
+- assertVisible: "השלמת הזמנה"
+- tapOn: "איסוף עצמי"
+- tapOn: "הזמן עכשיו"
+- extendedWaitUntil:
+    visible: "לאשר הזמנה?"
+    timeout: 5000
+- tapOn: "הזמן"
+- extendedWaitUntil:
+    visible: "ההזמנה נשלחה בהצלחה!"
+    timeout: 15000
+- takeScreenshot: 05_order_success

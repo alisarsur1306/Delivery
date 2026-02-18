@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:delivery_common/delivery_common.dart';
 import 'package:delivery_ui/delivery_ui.dart';
 import '../providers/cart_provider.dart';
@@ -9,6 +10,25 @@ import '../providers/location_provider.dart';
 import '../providers/saved_addresses_provider.dart';
 import '../services/location_service.dart';
 import '../eta_client.dart';
+
+const _kPaymentMethodKey = 'last_payment_method';
+
+/// Fetches min_order for the restaurant (null if no minimum or field missing).
+final _restaurantMinOrderProvider = FutureProvider.autoDispose
+    .family<double?, String>((ref, restaurantId) async {
+      try {
+        final res = await DeliverySupabase.client
+            .from('restaurants')
+            .select('min_order')
+            .eq('id', restaurantId)
+            .maybeSingle();
+        if (res == null) return null;
+        return (res['min_order'] as num?)?.toDouble();
+      } catch (e) {
+        debugPrint('_restaurantMinOrderProvider error: $e');
+        return null;
+      }
+    });
 
 final _t = globalTranslationService;
 
@@ -36,11 +56,28 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   bool _promoExpanded = false;
   String _orderType = 'delivery'; // 'delivery' | 'pickup'
   String _paymentMethod = 'cash'; // 'cash' | 'credit_card'
+  String? _etaSnapshotId; // from pre-checkout ETA when returned by Edge Function
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadPreCheckoutEta());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadSavedPaymentMethod();
+      _loadPreCheckoutEta();
+    });
+  }
+
+  Future<void> _loadSavedPaymentMethod() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(_kPaymentMethodKey);
+    if (saved != null && mounted) {
+      setState(() => _paymentMethod = saved);
+    }
+  }
+
+  Future<void> _savePaymentMethod(String method) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kPaymentMethodKey, method);
   }
 
   Future<void> _loadPreCheckoutEta() async {
@@ -56,13 +93,18 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       lat: lat,
       lng: lng,
     );
-    if (mounted && pre != null) {
-      setState(() {
+    if (!mounted) return;
+    setState(() {
+      if (pre != null) {
         _etaMinutes = pre.etaMinutes;
         _deliveryFee = pre.deliveryFee;
-        _etaLoaded = true;
-      });
-    }
+      } else {
+        // ETA request failed (e.g. 500, network): use fallbacks so user can still place delivery order
+        _etaMinutes = 35;
+        _deliveryFee = 15.0;
+      }
+      _etaLoaded = true;
+    });
   }
 
   @override
@@ -88,7 +130,10 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       final data = res.data as Map<String, dynamic>?;
       if (data?['valid'] == true && data?['discount'] != null) {
         if (mounted) {
-          final discount = (data!['discount'] as num).toDouble().clamp(0.0, subtotal);
+          final discount = (data!['discount'] as num).toDouble().clamp(
+            0.0,
+            subtotal,
+          );
           setState(() {
             _promoDiscount = discount;
             _promoError = null;
@@ -123,8 +168,8 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     final address = isPickup
         ? _t.tr('common.pickup')
         : _useManualAddress
-            ? _addressOverride.text.trim()
-            : (ref.read(deliveryLocationProvider).value?.address)?.trim();
+        ? _addressOverride.text.trim()
+        : (ref.read(deliveryLocationProvider).value?.address)?.trim();
 
     if (!isPickup && (address == null || address.isEmpty)) {
       setState(
@@ -137,13 +182,17 @@ class _CartScreenState extends ConsumerState<CartScreen> {
 
     // Confirmation dialog before placing order
     final itemCount = cart.values.fold<int>(0, (s, i) => s + i.quantity);
-    final subtotal = cart.values.fold<double>(0, (s, i) => s + i.price * i.quantity);
+    final subtotal = cart.values.fold<double>(
+      0,
+      (s, i) => s + i.price * i.quantity,
+    );
     final effectiveFee = isPickup ? 0.0 : _deliveryFee;
     final total = subtotal + effectiveFee - _promoDiscount;
     final confirmed = await showConfirmDialog(
       context,
       title: _t.tr('customer.cart.confirmOrder'),
-      message: '$itemCount ${_t.tr('common.items')} · ${formatPrice(total)}\n'
+      message:
+          '$itemCount ${_t.tr('common.items')} · ${formatPrice(total)}\n'
           '${isPickup ? _t.tr('common.pickup') : address ?? ''}',
       confirmLabel: _t.tr('customer.cart.orderButton'),
     );
@@ -181,9 +230,12 @@ class _CartScreenState extends ConsumerState<CartScreen> {
         'p_order_type': _orderType,
       };
       if (_promoDiscount > 0) {
-        params['p_promo_code'] =
-            _promoController.text.trim().toUpperCase();
+        params['p_promo_code'] = _promoController.text.trim().toUpperCase();
       }
+      // Always pass so PostgREST can disambiguate if DB has overload with p_eta_snapshot_id.
+      params['p_eta_snapshot_id'] = (!isPickup && _etaSnapshotId != null && _etaSnapshotId!.isNotEmpty)
+          ? _etaSnapshotId
+          : null;
       final orderId = await DeliverySupabase.client.rpc(
         'create_order_from_cart',
         params: params,
@@ -216,7 +268,9 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       try {
         final message = (e as dynamic).message as String?;
         if (message != null && message.isNotEmpty) {
-          errMsg = message.length > 200 ? '${message.substring(0, 200)}...' : message;
+          errMsg = message.length > 200
+              ? '${message.substring(0, 200)}...'
+              : message;
         }
       } catch (e) {
         debugPrint('cart checkout parse error message: $e');
@@ -243,6 +297,11 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     final effectiveDeliveryFee = isPickup ? 0.0 : _deliveryFee;
     final total = subtotal + effectiveDeliveryFee - _promoDiscount;
     final notifier = ref.read(cartProvider(widget.restaurantId).notifier);
+    final minOrderAsync = ref.watch(
+      _restaurantMinOrderProvider(widget.restaurantId),
+    );
+    final minOrder = minOrderAsync.value;
+    final belowMinOrder = minOrder != null && subtotal < minOrder;
 
     if (items.isEmpty) {
       return Scaffold(
@@ -259,7 +318,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(_t.tr('customer.cart.checkout'))),
       backgroundColor: scheme.surfaceContainerLowest,
-      bottomNavigationBar: _buildStickyCheckout(context, total),
+      bottomNavigationBar: _buildStickyCheckout(context, total, belowMinOrder),
       body: SingleChildScrollView(
         padding: const EdgeInsetsDirectional.fromSTEB(
           DesignTokens.spacingLg,
@@ -279,18 +338,24 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             _buildPaymentMethodSection(context),
             const SizedBox(height: DesignTokens.spacingMd),
             Card(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(DesignTokens.radiusMd)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(DesignTokens.radiusMd),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Padding(
                     padding: const EdgeInsetsDirectional.fromSTEB(
-                      DesignTokens.spacingLg, DesignTokens.spacingMd,
-                      DesignTokens.spacingLg, DesignTokens.spacingSm,
+                      DesignTokens.spacingLg,
+                      DesignTokens.spacingMd,
+                      DesignTokens.spacingLg,
+                      DesignTokens.spacingSm,
                     ),
                     child: Text(
                       _t.tr('customer.cart.yourItems'),
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                   ...items.map((i) => _buildCartItem(context, i, notifier)),
@@ -301,7 +366,13 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             const SizedBox(height: DesignTokens.spacingMd),
             _buildPromoSection(context, subtotal),
             const SizedBox(height: DesignTokens.spacingMd),
-            _buildPriceBreakdown(context, subtotal, effectiveDeliveryFee, total),
+            _buildPriceBreakdown(
+              context,
+              subtotal,
+              effectiveDeliveryFee,
+              total,
+              minOrder,
+            ),
             const SizedBox(height: DesignTokens.spacingMd),
             TextField(
               controller: _notes,
@@ -343,8 +414,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       padding: const EdgeInsetsDirectional.all(DesignTokens.spacingLg),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius:
-            BorderRadius.circular(DesignTokens.radiusSm),
+        borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
         boxShadow: DesignTokens.cardShadow,
       ),
       child: Column(
@@ -368,35 +438,41 @@ class _CartScreenState extends ConsumerState<CartScreen> {
           ),
           const SizedBox(height: DesignTokens.spacingMd),
           // Saved addresses dropdown
-          Builder(builder: (context) {
-            final savedAsync = ref.watch(savedAddressesProvider);
-            final saved = savedAsync.value ?? [];
-            if (saved.isEmpty) return const SizedBox.shrink();
-            return Padding(
-              padding: const EdgeInsetsDirectional.only(bottom: DesignTokens.spacingMd),
-              child: DropdownButtonFormField<String>(
-                decoration: InputDecoration(
-                  labelText: _t.tr('customer.cart.savedAddresses'),
-                  border: const OutlineInputBorder(),
-                  isDense: true,
+          Builder(
+            builder: (context) {
+              final savedAsync = ref.watch(savedAddressesProvider);
+              final saved = savedAsync.value ?? [];
+              if (saved.isEmpty) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  bottom: DesignTokens.spacingMd,
                 ),
-                items: [
-                  ...saved.map((a) => DropdownMenuItem(
+                child: DropdownButtonFormField<String>(
+                  decoration: InputDecoration(
+                    labelText: _t.tr('customer.cart.savedAddresses'),
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  items: [
+                    ...saved.map(
+                      (a) => DropdownMenuItem(
                         value: a.address,
                         child: Text('${a.label} — ${a.address}'),
-                      )),
-                ],
-                onChanged: (v) {
-                  if (v != null) {
-                    setState(() {
-                      _useManualAddress = true;
-                      _addressOverride.text = v;
-                    });
-                  }
-                },
-              ),
-            );
-          }),
+                      ),
+                    ),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) {
+                      setState(() {
+                        _useManualAddress = true;
+                        _addressOverride.text = v;
+                      });
+                    }
+                  },
+                ),
+              );
+            },
+          ),
           if (_useManualAddress)
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -483,7 +559,9 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       background: Container(
         alignment: AlignmentDirectional.centerEnd,
         padding: const EdgeInsetsDirectional.only(end: 20),
-        margin: const EdgeInsetsDirectional.only(bottom: DesignTokens.spacingSm),
+        margin: const EdgeInsetsDirectional.only(
+          bottom: DesignTokens.spacingSm,
+        ),
         decoration: BoxDecoration(
           color: scheme.error,
           borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
@@ -491,7 +569,13 @@ class _CartScreenState extends ConsumerState<CartScreen> {
         child: Icon(Icons.delete_outline, color: scheme.onError),
       ),
       confirmDismiss: (_) async {
-        notifier.setQty(i.menuItemId, i.name, i.basePrice, i.selectedModifiers, 0);
+        notifier.setQty(
+          i.menuItemId,
+          i.name,
+          i.basePrice,
+          i.selectedModifiers,
+          0,
+        );
         return false; // We handle it manually above
       },
       child: _buildCartItemContent(context, i, notifier),
@@ -506,7 +590,10 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     final modsText =
         i.selectedModifiers != null && i.selectedModifiers!.isNotEmpty
         ? i.selectedModifiers!
-              .map((s) => '${s.name}${s.price > 0 ? ' +${formatPrice(s.price)}' : ''}')
+              .map(
+                (s) =>
+                    '${s.name}${s.price > 0 ? ' +${formatPrice(s.price)}' : ''}',
+              )
               .join(', ')
         : null;
     final scheme = Theme.of(context).colorScheme;
@@ -515,8 +602,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       padding: const EdgeInsetsDirectional.all(DesignTokens.spacingMd),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius:
-            BorderRadius.circular(DesignTokens.radiusSm),
+        borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
         boxShadow: DesignTokens.cardShadow,
       ),
       child: Row(
@@ -527,10 +613,9 @@ class _CartScreenState extends ConsumerState<CartScreen> {
               children: [
                 Text(
                   i.name,
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleSmall
-                      ?.copyWith(fontWeight: FontWeight.w600),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 if (modsText != null)
                   Padding(
@@ -621,10 +706,9 @@ class _CartScreenState extends ConsumerState<CartScreen> {
         children: [
           Text(
             _t.tr('customer.cart.orderType'),
-            style: Theme.of(context)
-                .textTheme
-                .titleSmall
-                ?.copyWith(fontWeight: FontWeight.w600),
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: DesignTokens.spacingMd),
           SegmentedButton<String>(
@@ -662,19 +746,29 @@ class _CartScreenState extends ConsumerState<CartScreen> {
         children: [
           Text(
             _t.tr('customer.cart.paymentMethod'),
-            style: Theme.of(context)
-                .textTheme
-                .titleSmall
-                ?.copyWith(fontWeight: FontWeight.w600),
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: DesignTokens.spacingMd),
           SegmentedButton<String>(
             segments: [
-              ButtonSegment(value: 'cash', icon: const Icon(Icons.money), label: Text(_t.tr('common.cash'))),
-              ButtonSegment(value: 'credit_card', icon: const Icon(Icons.credit_card), label: Text(_t.tr('common.creditCard'))),
+              ButtonSegment(
+                value: 'cash',
+                icon: const Icon(Icons.money),
+                label: Text(_t.tr('common.cash')),
+              ),
+              ButtonSegment(
+                value: 'credit_card',
+                icon: const Icon(Icons.credit_card),
+                label: Text(_t.tr('common.creditCard')),
+              ),
             ],
             selected: {_paymentMethod},
-            onSelectionChanged: (v) => setState(() => _paymentMethod = v.first),
+            onSelectionChanged: (v) {
+              setState(() => _paymentMethod = v.first);
+              _savePaymentMethod(v.first);
+            },
           ),
         ],
       ),
@@ -799,9 +893,9 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             if (_promoDiscount > 0)
               Text(
                 '${_t.tr('customer.cart.discount')}: -${formatPrice(_promoDiscount)}',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.primary),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.primary,
+                ),
               ),
           ],
         ],
@@ -814,14 +908,20 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     double subtotal,
     double deliveryFee,
     double total,
+    double? minOrder,
   ) {
     final scheme = Theme.of(context).colorScheme;
     final isPickup = _orderType == 'pickup';
 
     Widget row(String label, double amount, {bool bold = false, Color? color}) {
       final style = bold
-          ? Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: color)
-          : Theme.of(context).textTheme.bodyMedium?.copyWith(color: color ?? scheme.onSurface);
+          ? Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: color,
+            )
+          : Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: color ?? scheme.onSurface);
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
@@ -838,7 +938,9 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     }
 
     return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(DesignTokens.radiusMd)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(DesignTokens.radiusMd),
+      ),
       child: Padding(
         padding: const EdgeInsetsDirectional.all(DesignTokens.spacingLg),
         child: Column(
@@ -868,13 +970,35 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                   ),
                 )
               else
-                row(
-                  _t.tr('customer.cart.deliveryFee'),
-                  deliveryFee,
-                ),
+                row(_t.tr('customer.cart.deliveryFee'), deliveryFee),
             ],
             if (_promoDiscount > 0)
-              row(_t.tr('customer.cart.discountEmoji'), -_promoDiscount, color: Colors.green[700]),
+              row(
+                _t.tr('customer.cart.discountEmoji'),
+                -_promoDiscount,
+                color: Colors.green[700],
+              ),
+            if (minOrder != null && subtotal < minOrder)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(top: 8),
+                child: Row(
+                  children: [
+                    Icon(Icons.info_outline, size: 16, color: scheme.error),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        _t.tr(
+                          'customer.cart.minOrderWarning',
+                          args: {'amount': formatPrice(minOrder)},
+                        ),
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodySmall?.copyWith(color: scheme.error),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             const Divider(height: 20),
             row(_t.tr('customer.cart.totalPayment'), total, bold: true),
             if (_etaLoaded && _etaMinutes != null && !isPickup)
@@ -882,10 +1006,17 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                 padding: const EdgeInsetsDirectional.only(top: 8),
                 child: Row(
                   children: [
-                    Icon(Icons.schedule, size: 16, color: scheme.onSurfaceVariant),
+                    Icon(
+                      Icons.schedule,
+                      size: 16,
+                      color: scheme.onSurfaceVariant,
+                    ),
                     const SizedBox(width: 6),
                     Text(
-                      _t.tr('customer.cart.estimatedArrival', args: {'minutes': '$_etaMinutes'}),
+                      _t.tr(
+                        'customer.cart.estimatedArrival',
+                        args: {'minutes': '$_etaMinutes'},
+                      ),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -899,7 +1030,11 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     );
   }
 
-  Widget _buildStickyCheckout(BuildContext context, double total) {
+  Widget _buildStickyCheckout(
+    BuildContext context,
+    double total,
+    bool belowMinOrder,
+  ) {
     final scheme = Theme.of(context).colorScheme;
     return SafeArea(
       child: Container(
@@ -920,33 +1055,55 @@ class _CartScreenState extends ConsumerState<CartScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(_t.tr('common.total'), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                Text(
+                  _t.tr('common.total'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
                 Text(
                   formatPrice(total),
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ],
             ),
             const SizedBox(width: 16),
             Expanded(
-              child: Builder(builder: (context) {
-                final isDelivery = _orderType == 'delivery';
-                final disabled = _loading || (isDelivery && !_etaLoaded);
-                return FilledButton(
-                  onPressed: disabled ? null : _checkout,
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
+              child: Builder(
+                builder: (context) {
+                  final isDelivery = _orderType == 'delivery';
+                  final disabled =
+                      _loading || (isDelivery && !_etaLoaded) || belowMinOrder;
+                  return FilledButton(
+                    onPressed: disabled ? null : _checkout,
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          DesignTokens.radiusSm,
+                        ),
+                      ),
                     ),
-                  ),
-                  child: _loading
-                      ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                      : (isDelivery && !_etaLoaded)
-                          ? Text(_t.tr('ui.calculating'), style: const TextStyle(fontSize: 16))
-                          : Text(_t.tr('customer.cart.orderNow'), style: const TextStyle(fontSize: 16)),
-                );
-              }),
+                    child: _loading
+                        ? const SizedBox(
+                            height: 22,
+                            width: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : (isDelivery && !_etaLoaded)
+                        ? Text(
+                            _t.tr('ui.calculating'),
+                            style: const TextStyle(fontSize: 16),
+                          )
+                        : Text(
+                            _t.tr('customer.cart.orderNow'),
+                            style: const TextStyle(fontSize: 16),
+                          ),
+                  );
+                },
+              ),
             ),
           ],
         ),

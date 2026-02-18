@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:delivery_common/delivery_common.dart';
 
 import '../theme/design_tokens.dart';
 
@@ -28,7 +29,7 @@ class RatingStars extends StatelessWidget {
     final theme = Theme.of(context);
     final c = color ?? theme.colorScheme.primary;
     return Semantics(
-      label: semanticLabel ?? 'דירוג ${rating.toStringAsFixed(1)} מתוך 5',
+      label: semanticLabel ?? globalTranslationService.tr('ui.ratingOutOf5', args: {'rating': rating.toStringAsFixed(1)}),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

@@ -1,0 +1,78 @@
+# Customer: Sign-up flow (registration) with optional referral code.
+# Tests the sign-up form toggle, field validation, and account creation.
+# Note: Uses a unique email to avoid "already registered" errors.
+# Run: maestro test .maestro/flows/customer_signup_flow.yaml
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_signup_01_launch
+
+# Wait for auth screen
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+
+# Switch to sign-up mode
+- tapOn: "יצירת חשבון|Create Account"
+- extendedWaitUntil:
+    visible: "הירשם|Sign Up"
+    timeout: 5000
+- takeScreenshot: customer_signup_02_signup_form
+
+# Assert sign-up fields are visible
+- assertVisible: "Email|אימייל"
+- assertVisible: "Password|סיסמה"
+
+# Assert optional fields
+- runFlow:
+    when:
+      visible: "שם מלא (אופציונלי)"
+    commands:
+      - assertVisible: "שם מלא (אופציונלי)"
+
+- runFlow:
+    when:
+      visible: "קוד הפניה (אופציונלי)"
+    commands:
+      - assertVisible: "קוד הפניה (אופציונלי)"
+
+# Fill in email with unique address
+- tapOn: "Email|אימייל"
+- inputText: "test.signup.maestro@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "TestSignup123!"
+- hideKeyboard
+
+# Fill optional name
+- runFlow:
+    when:
+      visible: "שם מלא (אופציונלי)"
+    commands:
+      - tapOn: "שם מלא (אופציונלי)"
+      - inputText: "בדיקת הרשמה"
+      - hideKeyboard
+
+- takeScreenshot: customer_signup_03_filled_form
+
+# Tap sign-up button (use index: 0 for Sign Up button)
+- tapOn:
+    text: "הירשם|Sign Up"
+    index: 0
+
+# Wait for result: either home screen or verification email notice
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות|נשלח אליך אימייל"
+    timeout: 20000
+- takeScreenshot: customer_signup_04_result
+
+# Toggle back to sign-in mode
+- runFlow:
+    when:
+      visible: "יש חשבון? התחבר"
+    commands:
+      - tapOn: "יש חשבון? התחבר"
+      - extendedWaitUntil:
+          visible: "Sign In|התחבר"
+          timeout: 5000
+      - takeScreenshot: customer_signup_05_back_to_signin

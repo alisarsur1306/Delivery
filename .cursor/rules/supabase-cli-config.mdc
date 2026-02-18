@@ -1,0 +1,31 @@
+---
+description: Supabase config.toml – פורמט project_id
+globs: "supabase/config.toml"
+alwaysApply: false
+---
+
+# Supabase CLI – config.toml
+
+## פורמט תקני
+
+ב־`supabase/config.toml` מזהה הפרויקט מוגדר **ברמה העליונה** כ־`project_id`, לא תחת `[project]`:
+
+```toml
+# ✅ נכון (Supabase CLI עדכני)
+project_id = "delivery"
+
+[api]
+enabled = true
+...
+```
+
+```toml
+# ❌ שגיאה – 'config.config' has invalid keys: project
+[project]
+id = "delivery"
+
+[api]
+...
+```
+
+אם מופיעה השגיאה `'config.config' has invalid keys: project'` – החלף את הבלוק `[project]` + `id` בשורה אחת: `project_id = "delivery"` (או את מזהה הפרויקט שלך).

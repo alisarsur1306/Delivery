@@ -1,0 +1,61 @@
+# Partner: login → Orders (KDS) → assert columns (חדשות, בהכנה, מוכן, בוטלו).
+# Optionally tap Approve on first new order and select prep time (if CREATED/CONFIRMED order exists).
+# Run: maestro test .maestro/flows/partner_kds_flow.yaml
+appId: com.delivery.partnerApp
+---
+- launchApp
+- takeScreenshot: partner_kds_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.partner@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoPartner123!"
+- hideKeyboard
+- tapOn: "התחבר|Sign In"
+- extendedWaitUntil:
+    visible: "הגדרות"
+    timeout: 25000
+- takeScreenshot: partner_kds_02_home
+
+# Orders (KDS)
+- runFlow:
+    when:
+      visible: "הזמנות|Orders|Delivery"
+    commands:
+      - tapOn: "הזמנות"
+      - extendedWaitUntil:
+          visible: "הזמנות (KDS)"
+          timeout: 12000
+      - takeScreenshot: partner_kds_03_orders
+      # KDS columns (tabs on phone, columns on tablet)
+      - assertVisible: "חדשות"
+      - assertVisible: "בהכנה"
+      - assertVisible: "מוכן"
+      - assertVisible: "בוטלו/נדחו"
+      - takeScreenshot: partner_kds_04_columns
+      # If "אישור והתחל הכנה" is visible, we could tap and select prep time (optional)
+      - runFlow:
+          when:
+            visible: "אישור והתחל הכנה"
+          commands:
+            - tapOn:
+                text: "אישור והתחל הכנה"
+                index: 0
+            - extendedWaitUntil:
+                visible: "כמה דקות זמן הכנה להזמנה?"
+                timeout: 8000
+            - tapOn:
+                text: "זמן הכנה 15 דקות"
+                index: 0
+            - tapOn:
+                text: "אישור והתחל הכנה"
+                index: 1
+            - extendedWaitUntil:
+                visible: "ההזמנה אושרה"
+                timeout: 10000
+            - takeScreenshot: partner_kds_05_approved
+      - back

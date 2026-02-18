@@ -7,46 +7,97 @@
 
 ## Project structure
 - **apps/** – Four separate Flutter apps: `customer_app`, `partner_app`, `courier_app`, `admin_app`.
-- **packages/delivery_common** – Shared package: Supabase client init, models (Profile, Restaurant, Order, etc.), auth helpers. All apps depend on this package.
-- **packages/delivery_ui** – Shared design system: AppTheme (Heebo/Assistant, semantic colors, Dark Mode), EmptyState, ErrorRetryState. All apps use this for theme and shared widgets.
+- **packages/delivery_common** – Shared package: Supabase client init, models (Profile, Restaurant, Order, etc.), auth helpers, strings, cache.
+- **packages/delivery_ui** – Shared design system: AppTheme (Heebo/Assistant, semantic colors, Dark Mode), 28+ shared widgets (EmptyState, ErrorRetryState, StatusChip, ConfirmDialog, etc.).
 - **supabase/migrations/** – SQL migrations for schema and RLS. Do not edit applied migrations; add new ones for changes.
+- **supabase/functions/** – Edge Functions: delivery-eta, discovery-eta, pre-checkout-eta, sign-payment-request, validate-promo.
+
+## Build and run
+```bash
+# Analyze (lint)
+flutter analyze apps/customer_app   # repeat for each app + packages/delivery_ui
+
+# Build iOS
+cd apps/customer_app && flutter build ios --no-codesign
+
+# Run locally (auto-loads creds from backend/.env)
+./scripts/run_customer.sh
+./scripts/run_partner.sh
+./scripts/run_courier.sh
+./scripts/run_admin.sh
+
+# Deploy Edge Functions
+./scripts/deploy-edge-functions.sh
+
+# Apply migration (Supabase only – no backend)
+# Supabase MCP: apply_migration (name: snake_case, query: file contents) or execute_sql
+# Or: Supabase Dashboard → SQL Editor: paste and run the migration file.
+# Or: supabase link && supabase db push
+```
 
 ## Code style
-- Prefer **Riverpod** (or BLoC for complex features); target **Riverpod 3.x** for new code when upgrading (currently 2.x). Keep clear separation between business logic and UI.
-- Use **go_router** for navigation. Use **Material 3** and shared theme from **delivery_ui** (Heebo/Assistant fonts, semantic colors, Dark Mode).
-- Prefer functions and small widgets over large classes. Use `ConsumerWidget` or `ConsumerStatefulWidget` when reading ref.
+- **Riverpod 3.x**: Use `ConsumerWidget` / `ConsumerStatefulWidget`. `ref.invalidate()` to refresh after mutations. `FutureProvider.autoDispose` for screen-level data.
+- Use **go_router** for navigation. Use **Material 3** and shared theme from **delivery_ui**.
+- Prefer functions and small widgets over large classes.
+- Always wrap `if` bodies in `{}` (`curly_braces_in_flow_control_structures`).
+- Use `context.mounted` (not `mounted`) after async gaps in StatefulWidget methods.
+- Never use silent `catch (_) {}` — show SnackBar or at minimum `debugPrint`.
+- `DropdownButtonFormField`: use `initialValue` not `value` (deprecated since Flutter 3.33).
 
 ## Architecture
 - **Clean Architecture**: Separate Domain (entities, use cases), Data (repositories, data sources), and Presentation (screens, widgets). Adopt gradually; new complex features must be structured in these layers.
-- **RTL First**: New widgets must support directional layout for Hebrew. Use `Directionality`, `AlignmentDirectional`, `EdgeInsetsDirectional` only (no absolute Left/Right for horizontal spacing). See docs/UI_RTL.md. Directional icons (e.g. back arrow) mirror in RTL; symmetric/media icons do not.
+- **RTL First**: Use `Directionality`, `AlignmentDirectional`, `EdgeInsetsDirectional` only (no absolute Left/Right). See docs/UI_RTL.md.
+- **Layout pitfall**: An `InkWell` containing `Row > Expanded` inside another `Row` must itself be wrapped in `Expanded` — otherwise unbounded width constraints cause render failure.
 
 ## Safety and performance
-- **Safety**: Avoid `dynamic`/`any` unless explicitly required. Handle errors on critical paths with `Either` (e.g. from `fpdart`) or document the alternative. Every function that handles payment or financial data must have **Dartdoc**.
-- **Performance**: Run heavy work (large menu JSON parsing, financial calculations) in **`Isolate.run`** to avoid UI jank and keep 60/120 FPS.
+- **Safety**: Avoid `dynamic`/`any` unless explicitly required. Handle errors on critical paths with `Either` (from `fpdart`). Every function that handles payment or financial data must have **Dartdoc**.
+- **Performance**: Run heavy work (large menu JSON parsing, financial calculations) in **`Isolate.run`** to avoid UI jank.
 
 ## Network and realtime
 - Use **Dio** with Interceptors for Auth and **Retry with Exponential Backoff** (critical for couriers in weak connectivity).
-- Realtime: hybrid strategy – Supabase Realtime (or WebSocket) for active tracking; FCM for background push notifications.
+- Realtime: Supabase Realtime `.stream(primaryKey: ['id'])` for active tracking; FCM for background push.
 
 ## Israeli market and UI (Israel 2026)
-- **Design system:** Use `delivery_ui` for theme (Heebo headings, Assistant body, semantic colors). Minimum touch targets 48×48 dp; add `semanticLabel` (Hebrew) to all interactive icons/buttons for accessibility (TI 5568 / WCAG 2.1 AA).
-- Payments only via Edge Functions or backend. Prepare for **Hyp** flow: Sign Request → Redirect to Hosted Page → Success Redirect → Backend Verification. All payment and invoice logic must run server-side; never handle card data or sensitive financial data in the Flutter client (ITA, PCI-DSS).
-- Modifiers: store menu customizations in **JSONB** (flexible structure); keep core price/name in columns, not dozens of junction tables.
-- Courier location: background tracking requires Foreground Service (Android), proper iOS location usage descriptions; use distance filtering and adaptive accuracy for battery. No payment logic in the courier client.
+- **Design system:** Use `delivery_ui` for theme (Heebo headings, Assistant body, semantic colors). Minimum touch targets 48×48 dp; add `semanticLabel` (Hebrew) to all interactive icons/buttons (TI 5568 / WCAG 2.1 AA).
+- **Themes:** customer=green (0xFF00A878), courier=orange, admin=indigo, partner=green.
+- Payments via **Hyp** Edge Function: Sign Request → Hosted Page → Success Redirect → Backend Verification. Never handle card data client-side (ITA, PCI-DSS).
+- Modifiers: store menu customizations in **JSONB** (flexible structure); keep core price/name in columns.
+- Courier location: background tracking via `flutter_foreground_task` with distance filtering and adaptive accuracy for battery.
+
+## Supabase conventions
+- **PostgREST**: `.select('nonexistent_column')` causes the entire query to fail silently — always verify columns exist.
+- **JSONB**: Use `Map<String, Map<String, String>>` pattern for structured data (opening hours, modifiers).
+- **Migrations**: naming `YYYYMMDD00000N_description.sql`. Always `IF NOT EXISTS` / `CREATE OR REPLACE` for idempotency.
+- **Functions**: `SECURITY DEFINER` + `SET search_path = public` for functions bypassing RLS (auto-assign, loyalty).
+- **Edge Functions**: `verify_jwt = false` in `config.toml` for public endpoints.
+- **Checkout**: Via `create_order_from_cart` RPC — server-side price calculation prevents client manipulation.
+- **Auto-assignment**: DB trigger `trg_order_auto_assign` on orders (AFTER UPDATE) when status → READY_FOR_PICKUP.
+- Courier location written to both `courier_locations` (per-order) and `profiles.last_lat/lng` (for auto-assignment).
 
 ## Security
-- Never bypass RLS. All Supabase reads/writes from the app run under the signed-in user; RLS policies must enforce access (customer sees own orders, partner sees own restaurant, courier sees assigned orders, admin sees all).
-- Do not hardcode Supabase URL or anon key in source; use `String.fromEnvironment` or a config file that is not committed.
+- Never bypass RLS. All Supabase reads/writes run under the signed-in user's JWT.
+- Do not hardcode Supabase URL or anon key; use `String.fromEnvironment` / `--dart-define`.
+- Env vars: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SENTRY_DSN` (optional), `BACKEND_URL` (optional).
 
-## Order state machine (per document)
-Order status flow: CREATED → CONFIRMED | REJECTED; CONFIRMED → PREPARING → READY_FOR_PICKUP → OUT_FOR_DELIVERY → DELIVERED. Do not skip or reorder these states in the schema or app logic.
+## Order state machine
+```
+CREATED → CONFIRMED → PREPARING → READY_FOR_PICKUP → OUT_FOR_DELIVERY → DELIVERED
+       ↘ REJECTED                                                     ↗ CANCELLED
+```
+Terminal states: DELIVERED, REJECTED, CANCELLED. Do not skip or reorder.
 
 ## Database schema (reference)
-- profiles (id, full_name, avatar_url, role)
-- restaurants (id, name, lat, lng, address, is_open, partner_id, prep_speed_minutes, delivery_radius_km)
+- profiles (id, full_name, avatar_url, role, phone, referral_code, is_online, last_lat, last_lng, last_location_at)
+- restaurants (id, name, lat, lng, address, is_open, partner_id, prep_speed_minutes, delivery_radius_km, rating, review_count, image_url, opening_hours JSONB)
 - menu_groups (id, restaurant_id, name, sort_order)
-- menu_items (id, group_id, name, price, description, image_url, modifiers JSONB, prep_time_minutes, category)
-- orders (id, customer_id, restaurant_id, courier_id, status, delivery_address, delivery_notes, total, delivery_fee, eta_minutes, payment_status, invoice_ref, created_at, updated_at)
-- order_items (id, order_id, menu_item_id, quantity, price_snapshot, modifiers JSONB)
+- menu_items (id, group_id, name, price, description, image_url, modifiers JSONB, prep_time_minutes, category, is_available)
+- orders (id, order_number, customer_id, customer_name, restaurant_id, courier_id, status, delivery_address, delivery_notes, total, delivery_fee, eta_minutes, prep_minutes, payment_status, payment_method, order_type, invoice_ref, created_at, updated_at)
+- order_items (id, order_id, menu_item_id, quantity, price_snapshot, modifiers JSONB, picking_status)
 - courier_locations (id, courier_id, order_id, lat, lng, updated_at)
+- order_reviews (id, order_id, customer_id, restaurant_id, rating, comment, created_at)
+- saved_addresses (id, customer_id, label, address, lat, lng, created_at)
+- loyalty_accounts (user_id, points, streak_weeks, last_order_at, updated_at)
+- promo_codes (id, code, discount_type, value, valid_until, usage_limit, created_at)
+- promo_redemptions (id, promo_code_id, user_id, order_id, created_at)
+- referrals (id, referrer_id, referred_id, referral_code, status, created_at, rewarded_at)
 - disputes (id, order_id, raised_by, type, description, attachments_urls JSONB, status, created_at, resolved_at, resolved_by)

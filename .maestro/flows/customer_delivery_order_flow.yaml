@@ -1,0 +1,112 @@
+# Customer: Full delivery order flow (with delivery address, not pickup).
+# Tests address selection, delivery fee display, and order placement.
+# Run: maestro test .maestro/flows/customer_delivery_order_flow.yaml
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_delivery_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 25000
+- takeScreenshot: customer_delivery_02_home
+
+# Add item to cart
+- tapOn:
+    text: "פיצה בראנץ"
+    index: 0
+- extendedWaitUntil:
+    visible: "Increase quantity|הוסף כמות"
+    timeout: 15000
+- tapOn:
+    text: "Increase quantity|הוסף כמות"
+    index: 0
+- tapOn: "Show cart|הצג עגלה"
+- extendedWaitUntil:
+    visible: "Checkout|השלמת הזמנה"
+    timeout: 8000
+- takeScreenshot: customer_delivery_03_cart
+
+# --- Ensure delivery mode is selected (default) ---
+# "Delivery|משלוח" should be the default order type
+- assertVisible: "Delivery|משלוח"
+- takeScreenshot: customer_delivery_04_delivery_mode
+
+# --- Check address section ---
+# Either GPS auto-detected or manual entry needed
+- runFlow:
+    when:
+      visible: "Delivery Address|כתובת משלוח"
+    commands:
+      - assertVisible: "Delivery Address|כתובת משלוח"
+      - takeScreenshot: customer_delivery_05_address_section
+
+# --- Try manual address entry ---
+- runFlow:
+    when:
+      visible: "Enter manually|הזן ידנית"
+    commands:
+      - tapOn: "Enter manually|הזן ידנית"
+      - inputText: "רחוב הרצל 1, תל אביב"
+      - hideKeyboard
+      - takeScreenshot: customer_delivery_06_manual_address
+
+# --- Use saved address if available ---
+- runFlow:
+    when:
+      visible: "Saved Addresses|כתובות שמורות"
+    commands:
+      - takeScreenshot: customer_delivery_06_saved_addresses
+
+# --- Verify delivery fee is shown ---
+- runFlow:
+    when:
+      visible: "Delivery fee|דמי משלוח"
+    commands:
+      - assertVisible: "Delivery fee|דמי משלוח"
+      - takeScreenshot: customer_delivery_07_delivery_fee
+
+# --- Verify ETA ---
+- runFlow:
+    when:
+      visible: "Estimated arrival|הגעה משוערת"
+    commands:
+      - assertVisible: "Estimated arrival|הגעה משוערת"
+      - takeScreenshot: customer_delivery_08_eta
+
+# --- Add delivery notes ---
+- runFlow:
+    when:
+      visible: "Delivery notes|הערות למשלוח"
+    commands:
+      - tapOn: "Delivery notes|הערות למשלוח"
+      - inputText: "קומה 3, דלת שמאל"
+      - hideKeyboard
+      - takeScreenshot: customer_delivery_09_notes
+
+# --- Place order ---
+- tapOn: "Order Now|הזמן עכשיו"
+- extendedWaitUntil:
+    visible: "Confirm order?|לאשר הזמנה?"
+    timeout: 5000
+- takeScreenshot: customer_delivery_10_confirm_dialog
+- tapOn:
+    text: "Order|הזמן"
+    index: 0
+- extendedWaitUntil:
+    visible: "Order placed successfully!|ההזמנה נשלחה בהצלחה!"
+    timeout: 15000
+- takeScreenshot: customer_delivery_11_success

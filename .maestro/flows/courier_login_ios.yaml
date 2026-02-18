@@ -1,0 +1,20 @@
+appId: com.delivery.courierApp
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Email"
+    timeout: 15000
+- tapOn:
+    text: "Email"
+    index: 0
+- inputText: "demo.courier@delivery.test"
+- tapOn:
+    text: "Password"
+    index: 0
+- inputText: "DemoCourier123!"
+- tapOn: "Sign In"
+- extendedWaitUntil:
+    visible: "משלוחים פנויים|Available Deliveries"
+    timeout: 30000
+- takeScreenshot: courier_login_ios_success

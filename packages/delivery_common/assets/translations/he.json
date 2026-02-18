@@ -75,7 +75,13 @@
     "orderApproved": "ההזמנה אושרה וההכנה החלה – {minutes} דקות",
     "approveError": "שגיאה באישור ההזמנה: {error}",
     "minutesAbbr": "דק׳",
-    "newOrderAlert": "הגיעה הזמנה חדשה!"
+    "newOrderAlert": "הגיעה הזמנה חדשה!",
+    "swipeToApprove": "החלק לאישור",
+    "orderApprovedUndo": "ההזמנה {number} אושרה",
+    "undo": "בטל",
+    "unsavedChanges": "שינויים לא שמורים",
+    "unsavedChangesMessage": "יש שינויים שלא נשמרו. לצאת בכל זאת?",
+    "discardChanges": "צא ללא שמירה"
   },
   "courier": {
     "availableDeliveries": "משלוחים פנויים",
@@ -145,7 +151,13 @@
     "pendingUpdateBanner": "עדכון ממתין לחיבור",
     "cashCollectAmount": "מזומן — יש לגבות ₪{amount}",
     "noConnection": "אין חיבור",
-    "statusSavedOffline": "הסטטוס יתעדכן עם חזרת החיבור"
+    "statusSavedOffline": "הסטטוס יתעדכן עם חזרת החיבור",
+    "locationPermissionRequired": "נדרשת הרשאת מיקום",
+    "locationPermissionDenied": "לא ניתן להתחבר ללא הרשאת מיקום",
+    "locationPermissionExplanation": "האפליקציה זקוקה להרשאת מיקום כדי לאפשר לך לקבל משלוחים ולעקוב אחר מיקומך.",
+    "swipeToAccept": "קבל",
+    "orderClaimed": "המשלוח נלקח",
+    "undoClaim": "בטל"
   },
   "admin": {
     "users": "משתמשים",
@@ -240,7 +252,20 @@
     "resolveError": "שגיאה בטיפול בתלונה",
     "confirmResolve": "לטפל בתלונה זו?",
     "assignCourier": "שיוך שליח",
-    "confirmUnassign": "לבטל שיוך שליח?"
+    "confirmUnassign": "לבטל שיוך שליח?",
+    "roleCustomer": "לקוח",
+    "roleCourier": "שליח",
+    "rolePartner": "שותף",
+    "roleAdmin": "מנהל",
+    "searchByNameOrEmail": "חיפוש לפי שם או אימייל",
+    "disputeTypeAll": "כל הסוגים",
+    "disputeTypeQuality": "איכות",
+    "disputeTypeDelivery": "משלוח",
+    "disputeTypeMissingItem": "פריט חסר",
+    "disputeTypeWrongItem": "פריט שגוי",
+    "disputeTypeOvercharge": "חיוב יתר",
+    "loadMore": "טען עוד",
+    "courierDistance": "{distance} ק״מ"
   },
   "partnerSettings": {
     "thermalPrinter": "מדפסת תרמית",
@@ -287,7 +312,13 @@
     "restaurantNameRequired": "יש להזין שם מסעדה",
     "restaurantDetailsSaved": "פרטי המסעדה נשמרו",
     "restaurantDetailsSaveError": "שגיאה בשמירת פרטי המסעדה",
-    "tapToEdit": "לחץ לעריכה"
+    "tapToEdit": "לחץ לעריכה",
+    "copyHoursToAllDays": "העתק לכל הימים",
+    "hoursCopiedToAllDays": "שעות הועתקו לכל הימים",
+    "printerConnectionRefused": "החיבור למדפסת סורב — בדוק שהמדפסת מופעלת ומחוברת לרשת",
+    "printerTimeout": "פסק הזמן המתנה למדפסת — בדוק את החיבור",
+    "printerUnknownError": "שגיאה לא ידועה בהדפסה — נסה שוב",
+    "autoPrint": "הדפסה אוטומטית בקבלת הזמנה"
   },
   "cart": {
     "invalidCode": "קוד לא תקין",

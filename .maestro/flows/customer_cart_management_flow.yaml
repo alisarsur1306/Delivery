@@ -1,0 +1,86 @@
+# Customer: Cart management — add items, change quantities, remove items, empty cart.
+# Tests quantity +/- controls, item removal (swipe), and empty cart state.
+# Run: maestro test .maestro/flows/customer_cart_management_flow.yaml
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_cart_mgmt_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 25000
+
+# Open first restaurant
+- tapOn:
+    text: "פיצה בראנץ"
+    index: 0
+- extendedWaitUntil:
+    visible: "Increase quantity|הוסף כמות"
+    timeout: 15000
+- takeScreenshot: customer_cart_mgmt_02_menu
+
+# --- Add first item ---
+- tapOn:
+    text: "Increase quantity|הוסף כמות"
+    index: 0
+- takeScreenshot: customer_cart_mgmt_03_added_first
+
+# --- Add same item again (increase quantity) ---
+- tapOn:
+    text: "Increase quantity|הוסף כמות"
+    index: 0
+- takeScreenshot: customer_cart_mgmt_04_increased_qty
+
+# --- Add a second different item (if available) ---
+- runFlow:
+    when:
+      visible: "Increase quantity|הוסף כמות"
+    commands:
+      - tapOn:
+          text: "Increase quantity|הוסף כמות"
+          index: 1
+      - takeScreenshot: customer_cart_mgmt_05_second_item
+
+# --- Go to cart ---
+- tapOn: "Show cart|הצג עגלה"
+- extendedWaitUntil:
+    visible: "Checkout|השלמת הזמנה"
+    timeout: 8000
+- takeScreenshot: customer_cart_mgmt_06_cart_full
+
+# --- Decrease quantity ---
+- runFlow:
+    when:
+      visible: "Decrease quantity|הפחת כמות"
+    commands:
+      - tapOn:
+          text: "Decrease quantity|הפחת כמות"
+          index: 0
+      - takeScreenshot: customer_cart_mgmt_07_decreased_qty
+
+# --- Verify price updates ---
+- assertVisible: "סה\"כ לתשלום|סה\"כ"
+- takeScreenshot: customer_cart_mgmt_08_price_updated
+
+# --- Increase quantity ---
+- runFlow:
+    when:
+      visible: "Increase quantity|הוסף כמות"
+    commands:
+      - tapOn:
+          text: "Increase quantity|הוסף כמות"
+          index: 0
+      - takeScreenshot: customer_cart_mgmt_09_increased_again

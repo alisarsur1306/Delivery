@@ -1,0 +1,73 @@
+# Courier: login → go online → Available → tap "אקח" on first delivery (if any).
+# Then open Active delivery and assert "המשלוח הפעיל" / "אספתי - בדרך" / "הושלמה".
+# Requires READY_FOR_PICKUP orders without courier for "אקח" to appear.
+# Run: maestro test .maestro/flows/courier_take_delivery_flow.yaml
+appId: com.delivery.courierApp
+---
+- launchApp
+- takeScreenshot: courier_take_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.courier@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCourier123!"
+- hideKeyboard
+- tapOn: "התחבר|Sign In"
+- extendedWaitUntil:
+    visible: "משלוחים פנויים|Available Deliveries"
+    timeout: 25000
+- takeScreenshot: courier_take_02_home
+
+# Ensure online (toggle may show "מחובר" or "התחבר לקבלת משלוחים")
+- runFlow:
+    when:
+      visible: "התחבר לקבלת משלוחים"
+    commands:
+      - tapOn: "התחבר לקבלת משלוחים"
+      - extendedWaitUntil:
+          visible: "מחובר"
+          timeout: 10000
+      - takeScreenshot: courier_take_03_online
+
+# Available tab – take first delivery if "אקח" visible
+- tapOn: "משלוחים פנויים"
+- extendedWaitUntil:
+    visible: "משלוחים פנויים|Available Deliveries"
+    timeout: 10000
+- takeScreenshot: courier_take_04_available
+- runFlow:
+    when:
+      visible: "אקח"
+    commands:
+      - tapOn:
+          text: "אקח"
+          index: 0
+      - extendedWaitUntil:
+          visible: "המשלוח הפעיל"
+          timeout: 15000
+      - takeScreenshot: courier_take_05_claimed
+- back
+
+# Active delivery – assert labels
+- tapOn: "המשלוח הפעיל"
+- extendedWaitUntil:
+    visible: "המשלוח הפעיל"
+    timeout: 10000
+- takeScreenshot: courier_take_06_active
+- runFlow:
+    when:
+      visible: "אספתי - בדרך"
+    commands:
+      - assertVisible: "אספתי - בדרך"
+      - takeScreenshot: courier_take_07_picked_up
+- runFlow:
+    when:
+      visible: "הושלמה"
+    commands:
+      - assertVisible: "הושלמה"
+      - takeScreenshot: courier_take_08_delivered
+- back

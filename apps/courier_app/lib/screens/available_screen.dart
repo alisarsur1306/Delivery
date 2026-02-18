@@ -246,6 +246,64 @@ class _AvailableScreenState extends ConsumerState<AvailableScreen> {
     }
   }
 
+  /// Claim a single order via swipe — no confirm dialog. Shows undo SnackBar.
+  Future<void> _claimOrderBySwipe(BuildContext context, String orderId) async {
+    final uid = currentUserId;
+    if (uid == null) return;
+
+    setState(() => _claiming = true);
+    try {
+      await DeliverySupabase.client
+          .from('orders')
+          .update({'courier_id': uid, 'status': 'OUT_FOR_DELIVERY'})
+          .eq('id', orderId);
+      ref.invalidate(availableOrdersProvider);
+
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).clearSnackBars();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(_t.tr('courier.orderClaimed')),
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(
+            label: _t.tr('courier.undoClaim'),
+            onPressed: () async {
+              // Undo: release courier and revert to READY_FOR_PICKUP.
+              try {
+                await DeliverySupabase.client
+                    .from('orders')
+                    .update({
+                      'courier_id': null,
+                      'status': 'READY_FOR_PICKUP',
+                    })
+                    .eq('id', orderId)
+                    .eq('courier_id', uid);
+                ref.invalidate(availableOrdersProvider);
+              } catch (e) {
+                debugPrint('undo claim error: $e');
+              }
+            },
+          ),
+        ),
+      );
+      context.push('/active');
+    } catch (e) {
+      if (context.mounted) {
+        showCustomSnackBar(
+          context,
+          message: _t.tr('courier.claimError'),
+          variant: SnackBarVariant.error,
+          duration: const Duration(seconds: 3),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _claiming = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isOnline = ref.watch(courierOnlineProvider).value ?? false;
@@ -353,169 +411,183 @@ class _AvailableScreenState extends ConsumerState<AvailableScreen> {
                   final elapsedMin = _elapsedMinutes(o.createdAt);
                   final isNarrow = MediaQuery.sizeOf(context).width < 400;
                   if (isNarrow) {
-                    return Card(
-                      margin: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 6),
-                      child: InkWell(
-                        onTap: () {
-                          setState(() {
-                            if (isSelected) {
-                              _selectedOrderIds.remove(o.id);
-                            } else {
-                              _selectedOrderIds.add(o.id);
-                            }
-                          });
-                        },
-                        child: Padding(
-                          padding: const EdgeInsetsDirectional.all(12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                children: [
-                                  Semantics(
-                                    label: isSelected
-                                        ? _t.tr('courier.deselectDelivery')
-                                        : _t.tr('courier.selectDelivery'),
-                                    child: Checkbox(
-                                      value: isSelected,
-                                      onChanged: (_) {
-                                        setState(() {
-                                          if (isSelected) {
-                                            _selectedOrderIds.remove(o.id);
-                                          } else {
-                                            _selectedOrderIds.add(o.id);
-                                          }
-                                        });
-                                      },
-                                    ),
-                                  ),
-                                  Expanded(
-                                    child: Text(
-                                      '${o.displayNumber} · ${o.customerName ?? _t.tr('courier.customer')} · ${o.restaurant?.name ?? _t.tr('courier.order')}',
-                                      style: Theme.of(context).textTheme.titleSmall,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  StatusChip(status: o.status),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      '${o.deliveryAddress} · ${formatPrice(o.total)}',
-                                      style: Theme.of(context).textTheme.bodySmall,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  Icon(
-                                    o.paymentMethod == 'credit_card' ? Icons.credit_card : Icons.money,
-                                    size: 14,
-                                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    o.paymentMethod == 'credit_card' ? _t.tr('common.creditCard') : _t.tr('common.cash'),
-                                    style: Theme.of(context).textTheme.bodySmall,
-                                  ),
-                                  const Spacer(),
-                                  _DistanceAndWaitChips(
-                                    distLabel: distLabel,
-                                    elapsedMin: elapsedMin,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Semantics(
-                                      label: _t.tr('courier.claimDelivery'),
-                                      child: FilledButton(
-                                        onPressed: _claiming
-                                            ? null
-                                            : () => _claimOrders(context, [o.id]),
-                                        child: Text(_t.tr('courier.take')),
+                    return Dismissible(
+                      key: ValueKey('narrow_${o.id}'),
+                      direction: DismissDirection.endToStart,
+                      confirmDismiss: (_) async => !_claiming,
+                      background: _SwipeClaimBackground(),
+                      onDismissed: (_) => _claimOrderBySwipe(context, o.id),
+                      child: Card(
+                        margin: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 6),
+                        child: InkWell(
+                          onTap: () {
+                            setState(() {
+                              if (isSelected) {
+                                _selectedOrderIds.remove(o.id);
+                              } else {
+                                _selectedOrderIds.add(o.id);
+                              }
+                            });
+                          },
+                          child: Padding(
+                            padding: const EdgeInsetsDirectional.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Semantics(
+                                      label: isSelected
+                                          ? _t.tr('courier.deselectDelivery')
+                                          : _t.tr('courier.selectDelivery'),
+                                      child: Checkbox(
+                                        value: isSelected,
+                                        onChanged: (_) {
+                                          setState(() {
+                                            if (isSelected) {
+                                              _selectedOrderIds.remove(o.id);
+                                            } else {
+                                              _selectedOrderIds.add(o.id);
+                                            }
+                                          });
+                                        },
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ],
+                                    Expanded(
+                                      child: Text(
+                                        '${o.displayNumber} · ${o.customerName ?? _t.tr('courier.customer')} · ${o.restaurant?.name ?? _t.tr('courier.order')}',
+                                        style: Theme.of(context).textTheme.titleSmall,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    StatusChip(status: o.status),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        '${o.deliveryAddress} · ${formatPrice(o.total)}',
+                                        style: Theme.of(context).textTheme.bodySmall,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    Icon(
+                                      o.paymentMethod == 'credit_card' ? Icons.credit_card : Icons.money,
+                                      size: 14,
+                                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      o.paymentMethod == 'credit_card' ? _t.tr('common.creditCard') : _t.tr('common.cash'),
+                                      style: Theme.of(context).textTheme.bodySmall,
+                                    ),
+                                    const Spacer(),
+                                    _DistanceAndWaitChips(
+                                      distLabel: distLabel,
+                                      elapsedMin: elapsedMin,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Semantics(
+                                        label: _t.tr('courier.claimDelivery'),
+                                        child: FilledButton(
+                                          onPressed: _claiming
+                                              ? null
+                                              : () => _claimOrders(context, [o.id]),
+                                          child: Text(_t.tr('courier.take')),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     );
                   }
-                  return ListTile(
-                    leading: Semantics(
-                      label: isSelected
-                          ? _t.tr('courier.deselectDelivery')
-                          : _t.tr('courier.selectDelivery'),
-                      child: Checkbox(
-                        value: isSelected,
-                        onChanged: (_) {
-                          setState(() {
-                            if (isSelected) {
-                              _selectedOrderIds.remove(o.id);
-                            } else {
-                              _selectedOrderIds.add(o.id);
-                            }
-                          });
-                        },
+                  return Dismissible(
+                    key: ValueKey('wide_${o.id}'),
+                    direction: DismissDirection.endToStart,
+                    confirmDismiss: (_) async => !_claiming,
+                    background: _SwipeClaimBackground(),
+                    onDismissed: (_) => _claimOrderBySwipe(context, o.id),
+                    child: ListTile(
+                      leading: Semantics(
+                        label: isSelected
+                            ? _t.tr('courier.deselectDelivery')
+                            : _t.tr('courier.selectDelivery'),
+                        child: Checkbox(
+                          value: isSelected,
+                          onChanged: (_) {
+                            setState(() {
+                              if (isSelected) {
+                                _selectedOrderIds.remove(o.id);
+                              } else {
+                                _selectedOrderIds.add(o.id);
+                              }
+                            });
+                          },
+                        ),
                       ),
-                    ),
-                    title: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${o.displayNumber} · ${o.customerName ?? _t.tr('courier.customer')} · ${o.restaurant?.name ?? _t.tr('courier.order')}',
+                      title: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${o.displayNumber} · ${o.customerName ?? _t.tr('courier.customer')} · ${o.restaurant?.name ?? _t.tr('courier.order')}',
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        StatusChip(status: o.status),
-                      ],
-                    ),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${o.deliveryAddress} · ${formatPrice(o.total)} · ${o.paymentMethod == 'credit_card' ? _t.tr('common.creditCard') : _t.tr('common.cash')}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 4),
-                        _DistanceAndWaitChips(
-                          distLabel: distLabel,
-                          elapsedMin: elapsedMin,
-                        ),
-                      ],
-                    ),
-                    trailing: Semantics(
-                      label: _t.tr('courier.claimDelivery'),
-                      child: FilledButton(
-                        onPressed: _claiming
-                            ? null
-                            : () => _claimOrders(context, [o.id]),
-                        child: Text(_t.tr('courier.take')),
+                          const SizedBox(width: 8),
+                          StatusChip(status: o.status),
+                        ],
                       ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${o.deliveryAddress} · ${formatPrice(o.total)} · ${o.paymentMethod == 'credit_card' ? _t.tr('common.creditCard') : _t.tr('common.cash')}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 4),
+                          _DistanceAndWaitChips(
+                            distLabel: distLabel,
+                            elapsedMin: elapsedMin,
+                          ),
+                        ],
+                      ),
+                      trailing: Semantics(
+                        label: _t.tr('courier.claimDelivery'),
+                        child: FilledButton(
+                          onPressed: _claiming
+                              ? null
+                              : () => _claimOrders(context, [o.id]),
+                          child: Text(_t.tr('courier.take')),
+                        ),
+                      ),
+                      onTap: () {
+                        setState(() {
+                          if (isSelected) {
+                            _selectedOrderIds.remove(o.id);
+                          } else {
+                            _selectedOrderIds.add(o.id);
+                          }
+                        });
+                      },
                     ),
-                    onTap: () {
-                      setState(() {
-                        if (isSelected) {
-                          _selectedOrderIds.remove(o.id);
-                        } else {
-                          _selectedOrderIds.add(o.id);
-                        }
-                      });
-                    },
                   );
                 },
               ),
@@ -528,6 +600,33 @@ class _AvailableScreenState extends ConsumerState<AvailableScreen> {
           message: _t.tr('courier.loadError'),
           onRetry: () => ref.invalidate(availableOrdersProvider),
         ),
+      ),
+    );
+  }
+}
+
+/// Green background revealed during endToStart swipe to claim an order.
+class _SwipeClaimBackground extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: Colors.green.shade600,
+      alignment: AlignmentDirectional.centerEnd,
+      padding: const EdgeInsetsDirectional.only(end: 24),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            _t.tr('courier.swipeToAccept'),
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
+            ),
+          ),
+          const SizedBox(width: 8),
+          const Icon(Icons.check_circle, color: Colors.white, size: 28),
+        ],
       ),
     );
   }

@@ -1,0 +1,22 @@
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Email"
+    timeout: 15000
+- tapOn:
+    text: "Email"
+    index: 0
+- inputText: "demo.customer@delivery.test"
+- tapOn:
+    text: "Password"
+    index: 0
+- inputText: "DemoCustomer123!"
+- tapOn: "Sign In"
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    visible: "הזמנות|Orders|Delivery|ראשי|Home|חיפוש מסעדות|Search restaurants|כל המסעדות|All Restaurants|אין מסעדות|No restaurants"
+    timeout: 25000
+- takeScreenshot: customer_login_ios_success

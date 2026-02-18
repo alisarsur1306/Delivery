@@ -165,7 +165,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       backgroundColor: scheme.surfaceContainerLowest,
       body: profileAsync.when(
         data: (profile) {
-          if (profile != null) _initFields(profile);
+          if (profile != null) { _initFields(profile); }
           final initials = (profile?.fullName ?? email)
               .split(' ')
               .where((s) => s.isNotEmpty)
@@ -183,296 +183,296 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ]);
             },
             child: SingleChildScrollView(
-            padding: const EdgeInsetsDirectional.fromSTEB(
-              DesignTokens.spacingLg,
-              DesignTokens.spacingLg,
-              DesignTokens.spacingLg,
-              DesignTokens.spacing2Xl,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: CircleAvatar(
-                    radius: 48,
-                    backgroundColor: scheme.primaryContainer,
-                    child: Text(
-                      initials.isEmpty ? '?' : initials,
-                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                            color: scheme.onPrimaryContainer,
-                            fontWeight: FontWeight.bold,
-                          ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: DesignTokens.spacingLg),
-                // Email (read-only)
-                Container(
-                  padding: const EdgeInsetsDirectional.all(DesignTokens.spacingLg),
-                  decoration: BoxDecoration(
-                    color: scheme.surface,
-                    borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
-                    boxShadow: DesignTokens.cardShadow,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        _t.tr('customer.profile.email'),
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                              color: scheme.onSurfaceVariant,
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                DesignTokens.spacingLg,
+                DesignTokens.spacingLg,
+                DesignTokens.spacingLg,
+                DesignTokens.spacing2Xl,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Avatar
+                  Center(
+                    child: CircleAvatar(
+                      radius: 48,
+                      backgroundColor: scheme.primaryContainer,
+                      child: Text(
+                        initials.isEmpty ? '?' : initials,
+                        style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                              color: scheme.onPrimaryContainer,
+                              fontWeight: FontWeight.bold,
                             ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        email,
-                        style: Theme.of(context).textTheme.bodyLarge,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: DesignTokens.spacingMd),
-                // Full name
-                Container(
-                  padding: const EdgeInsetsDirectional.all(DesignTokens.spacingLg),
-                  decoration: BoxDecoration(
-                    color: scheme.surface,
-                    borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
-                    boxShadow: DesignTokens.cardShadow,
-                  ),
-                  child: TextField(
-                    controller: _nameController,
-                    decoration: InputDecoration(
-                      labelText: _t.tr('customer.profile.fullName'),
-                      border: const OutlineInputBorder(),
-                      prefixIcon: const Icon(Icons.person_outline),
                     ),
                   ),
-                ),
-                const SizedBox(height: DesignTokens.spacingMd),
-                // Phone
-                Container(
-                  padding: const EdgeInsetsDirectional.all(DesignTokens.spacingLg),
-                  decoration: BoxDecoration(
-                    color: scheme.surface,
-                    borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
-                    boxShadow: DesignTokens.cardShadow,
-                  ),
-                  child: TextField(
-                    controller: _phoneController,
-                    decoration: InputDecoration(
-                      labelText: _t.tr('customer.profile.phone'),
-                      border: const OutlineInputBorder(),
-                      prefixIcon: const Icon(Icons.phone_outlined),
-                      hintText: '05X-XXXXXXX',
-                    ),
-                    keyboardType: TextInputType.phone,
-                  ),
-                ),
-                const SizedBox(height: DesignTokens.spacingMd),
-                // Dark mode toggle
-                Container(
-                  padding: const EdgeInsetsDirectional.all(DesignTokens.spacingLg),
-                  decoration: BoxDecoration(
-                    color: scheme.surface,
-                    borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
-                    boxShadow: DesignTokens.cardShadow,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        _t.tr('customer.profile.appearance'),
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                      ),
-                      const SizedBox(height: 8),
-                      SegmentedButton<ThemeMode>(
-                        segments: [
-                          ButtonSegment(
-                            value: ThemeMode.system,
-                            label: Text(_t.tr('customer.profile.system')),
-                            icon: const Icon(Icons.settings_brightness),
-                          ),
-                          ButtonSegment(
-                            value: ThemeMode.light,
-                            label: Text(_t.tr('customer.profile.light')),
-                            icon: const Icon(Icons.light_mode),
-                          ),
-                          ButtonSegment(
-                            value: ThemeMode.dark,
-                            label: Text(_t.tr('customer.profile.dark')),
-                            icon: const Icon(Icons.dark_mode),
-                          ),
-                        ],
-                        selected: {ref.watch(themeModeProvider)},
-                        onSelectionChanged: (selected) {
-                          ref
-                              .read(themeModeProvider.notifier)
-                              .setMode(selected.first);
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: DesignTokens.spacingMd),
-                // Language
-                Container(
-                  padding: const EdgeInsetsDirectional.all(DesignTokens.spacingLg),
-                  decoration: BoxDecoration(
-                    color: scheme.surface,
-                    borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
-                    boxShadow: DesignTokens.cardShadow,
-                  ),
-                  child: Builder(builder: (context) {
-                    final availableAsync = ref.watch(availableLocalesProvider);
-                    return LanguagePicker(
-                      currentLocale: ref.watch(localeProvider),
-                      locales: availableAsync.value,
-                      onLocaleChanged: (locale) {
-                        ref.read(localeProvider.notifier).setLocale(locale);
-                      },
-                    );
-                  }),
-                ),
-                const SizedBox(height: DesignTokens.spacingLg),
-                // Save button
-                FilledButton(
-                  onPressed: _saving ? null : _save,
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  const SizedBox(height: DesignTokens.spacingXl),
+
+                  // ── Account section ──────────────────────────────────────
+                  _SectionHeader(label: _t.tr('customer.profile.sectionAccount')),
+                  Card(
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
+                      borderRadius: BorderRadius.circular(DesignTokens.radiusMd),
                     ),
-                  ),
-                  child: _saving
-                      ? const SizedBox(
-                          height: 24,
-                          width: 24,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(_t.tr('customer.profile.saveChanges')),
-                ),
-                const SizedBox(height: DesignTokens.spacingLg),
-                // Saved addresses
-                Container(
-                  padding: const EdgeInsetsDirectional.all(DesignTokens.spacingLg),
-                  decoration: BoxDecoration(
-                    color: scheme.surface,
-                    borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
-                    boxShadow: DesignTokens.cardShadow,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.all(DesignTokens.spacingLg),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          // Email (read-only)
                           Text(
-                            _t.tr('customer.profile.savedAddresses'),
-                            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w600,
+                            _t.tr('customer.profile.email'),
+                            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                  color: scheme.onSurfaceVariant,
                                 ),
                           ),
-                          const Spacer(),
-                          TextButton.icon(
-                            icon: const Icon(Icons.add, size: 18),
-                            label: Text(_t.tr('customer.profile.add')),
-                            onPressed: () => _showAddressDialog(context),
+                          const SizedBox(height: 4),
+                          Text(
+                            email,
+                            style: Theme.of(context).textTheme.bodyLarge,
+                          ),
+                          const SizedBox(height: DesignTokens.spacingMd),
+                          // Full name
+                          TextField(
+                            controller: _nameController,
+                            decoration: InputDecoration(
+                              labelText: _t.tr('customer.profile.fullName'),
+                              border: const OutlineInputBorder(),
+                              prefixIcon: const Icon(Icons.person_outline),
+                            ),
+                          ),
+                          const SizedBox(height: DesignTokens.spacingMd),
+                          // Phone
+                          TextField(
+                            controller: _phoneController,
+                            decoration: InputDecoration(
+                              labelText: _t.tr('customer.profile.phone'),
+                              border: const OutlineInputBorder(),
+                              prefixIcon: const Icon(Icons.phone_outlined),
+                              hintText: '05X-XXXXXXX',
+                            ),
+                            keyboardType: TextInputType.phone,
+                            textDirection: TextDirection.ltr,
+                          ),
+                          const SizedBox(height: DesignTokens.spacingMd),
+                          FilledButton(
+                            onPressed: _saving ? null : _save,
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(DesignTokens.radiusSm),
+                              ),
+                            ),
+                            child: _saving
+                                ? const SizedBox(
+                                    height: 22,
+                                    width: 22,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : Text(_t.tr('customer.profile.saveChanges')),
                           ),
                         ],
                       ),
-                      Builder(builder: (context) {
-                        final addressesAsync = ref.watch(savedAddressesProvider);
-                        return addressesAsync.when(
-                          data: (addresses) {
-                            if (addresses.isEmpty) {
-                              return Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 8),
-                                child: Text(_t.tr('customer.profile.noSavedAddresses')),
-                              );
-                            }
-                            return Column(
-                              children: addresses.map((a) => ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: Semantics(
-                                  label: a.isDefault ? _t.tr('customer.profile.defaultAddress') : _t.tr('customer.profile.setDefault'),
-                                  child: IconButton(
-                                    icon: Icon(
-                                      a.isDefault ? Icons.star : Icons.star_outline,
-                                      color: a.isDefault
-                                          ? Theme.of(context).colorScheme.primary
-                                          : Theme.of(context).colorScheme.onSurfaceVariant,
-                                      size: 22,
-                                    ),
-                                    tooltip: a.isDefault ? _t.tr('customer.profile.isDefault') : _t.tr('customer.profile.setDefault'),
-                                    onPressed: a.isDefault ? null : () async {
-                                      await DeliverySupabase.client
-                                          .from('saved_addresses')
-                                          .update({'is_default': true})
-                                          .eq('id', a.id);
-                                      ref.invalidate(savedAddressesProvider);
-                                    },
-                                  ),
-                                ),
-                                title: Text(a.label),
-                                subtitle: Text(a.address, maxLines: 1, overflow: TextOverflow.ellipsis),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    IconButton(
-                                      icon: const Icon(Icons.edit_outlined, size: 20),
-                                      tooltip: _t.tr('customer.profile.edit'),
-                                      onPressed: () => _showAddressDialog(context, existing: a),
-                                    ),
-                                    IconButton(
-                                      icon: const Icon(Icons.delete_outline, size: 20),
-                                      tooltip: _t.tr('common.delete'),
-                                      onPressed: () async {
-                                        final confirmed = await showConfirmDialog(
-                                          context,
-                                          title: _t.tr('customer.profile.deleteAddress'),
-                                          message: _t.tr('customer.profile.deleteAddressConfirm', args: {'label': a.label}),
-                                          confirmLabel: _t.tr('common.delete'),
-                                          isDestructive: true,
-                                        );
-                                        if (!confirmed) return;
-                                        await DeliverySupabase.client
-                                            .from('saved_addresses')
-                                            .delete()
-                                            .eq('id', a.id);
-                                        ref.invalidate(savedAddressesProvider);
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              )).toList(),
-                            );
-                          },
-                          loading: () => const Center(child: CircularProgressIndicator()),
-                          error: (error, _) => Text(_t.tr('customer.profile.addressLoadError')),
-                        );
-                      }),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: DesignTokens.spacingLg),
-                // Logout button
-                OutlinedButton.icon(
-                  onPressed: _logout,
-                  icon: const Icon(Icons.logout),
-                  label: Text(_t.tr('common.logout')),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    foregroundColor: scheme.error,
-                    side: BorderSide(color: scheme.error),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
                     ),
                   ),
-                ),
-              ],
-            ),
+                  const SizedBox(height: DesignTokens.spacingLg),
+
+                  // ── Preferences section ──────────────────────────────────
+                  _SectionHeader(label: _t.tr('customer.profile.sectionPreferences')),
+                  Card(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(DesignTokens.radiusMd),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.all(DesignTokens.spacingLg),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Dark mode toggle
+                          Text(
+                            _t.tr('customer.profile.appearance'),
+                            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                          ),
+                          const SizedBox(height: 8),
+                          SegmentedButton<ThemeMode>(
+                            segments: [
+                              ButtonSegment(
+                                value: ThemeMode.system,
+                                label: Text(_t.tr('customer.profile.system')),
+                                icon: const Icon(Icons.settings_brightness),
+                              ),
+                              ButtonSegment(
+                                value: ThemeMode.light,
+                                label: Text(_t.tr('customer.profile.light')),
+                                icon: const Icon(Icons.light_mode),
+                              ),
+                              ButtonSegment(
+                                value: ThemeMode.dark,
+                                label: Text(_t.tr('customer.profile.dark')),
+                                icon: const Icon(Icons.dark_mode),
+                              ),
+                            ],
+                            selected: {ref.watch(themeModeProvider)},
+                            onSelectionChanged: (selected) {
+                              ref
+                                  .read(themeModeProvider.notifier)
+                                  .setMode(selected.first);
+                            },
+                          ),
+                          const Divider(height: DesignTokens.spacingXl),
+                          // Language
+                          Builder(builder: (ctx) {
+                            final availableAsync = ref.watch(availableLocalesProvider);
+                            return LanguagePicker(
+                              currentLocale: ref.watch(localeProvider),
+                              locales: availableAsync.value,
+                              onLocaleChanged: (locale) {
+                                ref.read(localeProvider.notifier).setLocale(locale);
+                              },
+                            );
+                          }),
+                          const Divider(height: DesignTokens.spacingXl),
+                          // Saved addresses
+                          Row(
+                            children: [
+                              Text(
+                                _t.tr('customer.profile.savedAddresses'),
+                                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                              const Spacer(),
+                              TextButton.icon(
+                                icon: const Icon(Icons.add, size: 18),
+                                label: Text(_t.tr('customer.profile.add')),
+                                onPressed: () => _showAddressDialog(context),
+                              ),
+                            ],
+                          ),
+                          Builder(builder: (ctx) {
+                            final addressesAsync = ref.watch(savedAddressesProvider);
+                            return addressesAsync.when(
+                              data: (addresses) {
+                                if (addresses.isEmpty) {
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(vertical: 8),
+                                    child: Text(_t.tr('customer.profile.noSavedAddresses')),
+                                  );
+                                }
+                                return Column(
+                                  children: addresses.map((a) => ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: Semantics(
+                                      label: a.isDefault
+                                          ? _t.tr('customer.profile.defaultAddress')
+                                          : _t.tr('customer.profile.setDefault'),
+                                      child: IconButton(
+                                        icon: Icon(
+                                          a.isDefault ? Icons.star : Icons.star_outline,
+                                          color: a.isDefault
+                                              ? scheme.primary
+                                              : scheme.onSurfaceVariant,
+                                          size: 22,
+                                        ),
+                                        tooltip: a.isDefault
+                                            ? _t.tr('customer.profile.isDefault')
+                                            : _t.tr('customer.profile.setDefault'),
+                                        onPressed: a.isDefault
+                                            ? null
+                                            : () async {
+                                                await DeliverySupabase.client
+                                                    .from('saved_addresses')
+                                                    .update({'is_default': true})
+                                                    .eq('id', a.id);
+                                                ref.invalidate(savedAddressesProvider);
+                                              },
+                                      ),
+                                    ),
+                                    title: Text(a.label),
+                                    subtitle: Text(
+                                      a.address,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                          icon: const Icon(Icons.edit_outlined, size: 20),
+                                          tooltip: _t.tr('customer.profile.edit'),
+                                          onPressed: () =>
+                                              _showAddressDialog(context, existing: a),
+                                        ),
+                                        IconButton(
+                                          icon: const Icon(Icons.delete_outline, size: 20),
+                                          tooltip: _t.tr('common.delete'),
+                                          onPressed: () async {
+                                            final confirmed = await showConfirmDialog(
+                                              context,
+                                              title: _t.tr('customer.profile.deleteAddress'),
+                                              message: _t.tr(
+                                                'customer.profile.deleteAddressConfirm',
+                                                args: {'label': a.label},
+                                              ),
+                                              confirmLabel: _t.tr('common.delete'),
+                                              isDestructive: true,
+                                            );
+                                            if (!confirmed) return;
+                                            await DeliverySupabase.client
+                                                .from('saved_addresses')
+                                                .delete()
+                                                .eq('id', a.id);
+                                            ref.invalidate(savedAddressesProvider);
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                  )).toList(),
+                                );
+                              },
+                              loading: () =>
+                                  const Center(child: CircularProgressIndicator()),
+                              error: (e, _) =>
+                                  Text(_t.tr('customer.profile.addressLoadError')),
+                            );
+                          }),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: DesignTokens.spacingLg),
+
+                  // ── Support section ──────────────────────────────────────
+                  _SectionHeader(label: _t.tr('customer.profile.sectionSupport')),
+                  Card(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(DesignTokens.radiusMd),
+                    ),
+                    child: Column(
+                      children: [
+                        ListTile(
+                          leading: const Icon(Icons.accessibility_new_outlined),
+                          title: Text(_t.tr('common.accessibilityStatement')),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => context.push('/accessibility'),
+                        ),
+                        const Divider(height: 1, indent: 16, endIndent: 16),
+                        ListTile(
+                          leading: Icon(Icons.logout, color: scheme.error),
+                          title: Text(
+                            _t.tr('common.logout'),
+                            style: TextStyle(color: scheme.error),
+                          ),
+                          onTap: _logout,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           );
         },
@@ -481,6 +481,30 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           message: _t.tr('customer.profile.loadError'),
           onRetry: () => ref.invalidate(profileProvider),
         ),
+      ),
+    );
+  }
+}
+
+/// Simple section header used to label card groups in the profile screen.
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(
+        start: DesignTokens.spacingXs,
+        bottom: DesignTokens.spacingSm,
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: Theme.of(context).colorScheme.primary,
+              fontWeight: FontWeight.w600,
+            ),
       ),
     );
   }

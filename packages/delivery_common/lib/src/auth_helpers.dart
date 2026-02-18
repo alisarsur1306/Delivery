@@ -1,3 +1,6 @@
+import 'dart:developer' as dev;
+
+import 'cache_manager.dart';
 import 'supabase_client.dart';
 import 'models.dart';
 
@@ -16,9 +19,16 @@ Future<Profile?> getCurrentProfile() async {
   if (res == null) return null;
   try {
     return Profile.fromJson(Map<String, dynamic>.from(res as Map));
-  } catch (_) {
+  } catch (e) {
+    dev.log('getCurrentProfile parse error: $e', name: 'auth');
     return null;
   }
+}
+
+/// Sign out and clear in-memory cache. Use this instead of calling signOut directly.
+Future<void> performLogout(CacheManager cache) async {
+  cache.clear();
+  await DeliverySupabase.auth.signOut();
 }
 
 /// Set profile role (e.g. after signup for partner/courier). Requires RLS or service role.

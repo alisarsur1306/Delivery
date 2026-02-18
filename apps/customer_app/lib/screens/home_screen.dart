@@ -483,7 +483,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     children: [
                       Text(emoji, style: const TextStyle(fontSize: 14)),
                       const SizedBox(width: 4),
-                      Text(_t.tr('customer.home.$key')),
+                      Flexible(
+                        child: Text(
+                          _t.tr('customer.home.$key'),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ],
                   ),
                   selected: selectedKey == key,

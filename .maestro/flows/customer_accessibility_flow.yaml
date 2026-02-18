@@ -1,0 +1,91 @@
+# Customer: Accessibility features — verify semantic labels, touch targets, statement screen.
+# Tests accessibility compliance across key screens.
+# Run: maestro test .maestro/flows/customer_accessibility_flow.yaml
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_a11y_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 25000
+- takeScreenshot: customer_a11y_02_home
+
+# --- Verify key semantic labels on home ---
+# Search field
+- runFlow:
+    when:
+      visible: "Search restaurants|חיפוש מסעדות"
+    commands:
+      - assertVisible: "Search restaurants|חיפוש מסעדות"
+
+# Category labels
+- runFlow:
+    when:
+      visible: "הכל"
+    commands:
+      - assertVisible: "הכל"
+
+# --- Navigate to Accessibility Statement ---
+- tapOn: "Rewards|הנאות"
+- extendedWaitUntil:
+    visible: "Rewards & Loyalty|הנאות ונאמנות"
+    timeout: 12000
+
+# Find and tap accessibility statement link
+- scrollUntilVisible:
+    element: "Accessibility Statement|הצהרת נגישות"
+    direction: DOWN
+    timeout: 5000
+
+- tapOn: "Accessibility Statement|הצהרת נגישות"
+- extendedWaitUntil:
+    visible: "Accessibility Statement|הצהרת נגישות"
+    timeout: 10000
+- takeScreenshot: customer_a11y_03_statement_screen
+
+# --- Assert accessibility statement content ---
+- assertVisible: "Organizational commitment|מחויבות הארגון"
+- takeScreenshot: customer_a11y_04_commitment
+
+- scrollUntilVisible:
+    element: "Reference standard|תקן ייחוס"
+    direction: DOWN
+    timeout: 3000
+- assertVisible: "Reference standard|תקן ייחוס"
+- takeScreenshot: customer_a11y_05_standards
+
+- scrollUntilVisible:
+    element: "Available measures|אמצעים קיימים"
+    direction: DOWN
+    timeout: 3000
+- assertVisible: "Available measures|אמצעים קיימים"
+- takeScreenshot: customer_a11y_06_features
+
+- scrollUntilVisible:
+    element: "Contact|יצירת קשר"
+    direction: DOWN
+    timeout: 3000
+- assertVisible: "Contact|יצירת קשר"
+- takeScreenshot: customer_a11y_07_contact
+
+# --- Assert contact email ---
+- assertVisible: "accessibility@delivery.co.il"
+- takeScreenshot: customer_a11y_08_contact_email
+
+# Go back
+- back
+- takeScreenshot: customer_a11y_09_back_to_rewards

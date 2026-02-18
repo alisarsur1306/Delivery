@@ -1,6 +1,6 @@
 // Validate promo code and return discount. Used at checkout.
 
-import "jsr:@supabase/functions-js/edge_runtime.d.ts";
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import * as Sentry from "https://esm.sh/@sentry/deno@8.40.0";
 
@@ -34,21 +34,27 @@ async function checkRateLimit(id: string): Promise<boolean> {
   }
 }
 
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: { "Access-Control-Allow-Origin": "*" } });
+    return new Response("ok", { status: 200, headers: corsHeaders });
   }
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), {
       status: 405,
-      headers: { "Content-Type": "application/json" },
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
   const clientId = req.headers.get("x-forwarded-for") ?? req.headers.get("x-real-ip") ?? "anon";
   if (await checkRateLimit(clientId)) {
     return new Response(JSON.stringify({ valid: false, error: "Too many attempts" }), {
       status: 429,
-      headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
   try {
@@ -57,7 +63,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (!code) {
       return new Response(JSON.stringify({ valid: false, error: "Code required" }), {
         status: 200,
-        headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
     const supabase = createClient(
@@ -73,7 +79,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (!promo) {
       return new Response(JSON.stringify({ valid: false, error: "Invalid code" }), {
         status: 200,
-        headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
     // Referral-earned coupons (assigned_user_id) can only be used by that user
@@ -84,7 +90,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       if (!token) {
         return new Response(JSON.stringify({ valid: false, error: "Sign in to use this code" }), {
           status: 200,
-          headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
       const authClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!);
@@ -92,14 +98,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
       if (user?.id !== assignedUserId) {
         return new Response(JSON.stringify({ valid: false, error: "This code is for another user" }), {
           status: 200,
-          headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
     }
     if (promo.valid_until && new Date(promo.valid_until as string) < new Date()) {
       return new Response(JSON.stringify({ valid: false, error: "Code expired" }), {
         status: 200,
-        headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
     const usageLimit = (promo.usage_limit as number) ?? 999999;
@@ -111,7 +117,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       if ((count ?? 0) >= usageLimit) {
         return new Response(JSON.stringify({ valid: false, error: "Code limit reached" }), {
           status: 200,
-          headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
     }
@@ -126,13 +132,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
     return new Response(
       JSON.stringify({ valid: true, discount, discountType: promo.discount_type, value: promo.value }),
-      { status: 200, headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }
+      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (e) {
     if (SENTRY_DSN) Sentry.captureException(e);
     return new Response(JSON.stringify({ error: String(e) }), {
       status: 500,
-      headers: { "Content-Type": "application/json" },
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 });

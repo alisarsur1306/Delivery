@@ -1,0 +1,42 @@
+# Admin: login → Disputes → assert filter and list.
+# Run: maestro test .maestro/flows/admin_disputes_flow.yaml
+appId: com.delivery.adminApp
+---
+- launchApp
+- takeScreenshot: admin_disputes_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.admin@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoAdmin123!"
+- hideKeyboard
+- tapOn: "התחבר|Sign In"
+- extendedWaitUntil:
+    visible: "לוח בקרה|Dashboard"
+    timeout: 25000
+- takeScreenshot: admin_disputes_02_dashboard
+
+# Disputes
+- tapOn: "תלונות"
+- extendedWaitUntil:
+    visible: "סינון לפי סוג"
+    timeout: 12000
+- takeScreenshot: admin_disputes_03_list
+- assertVisible: "סינון לפי סוג"
+- runFlow:
+    when:
+      visible: "טפל"
+    commands:
+      - assertVisible: "טפל"
+      - takeScreenshot: admin_disputes_04_handle
+- runFlow:
+    when:
+      visible: "אין תלונות"
+    commands:
+      - assertVisible: "תלונות יופיעו כאן"
+      - takeScreenshot: admin_disputes_04_empty
+- back

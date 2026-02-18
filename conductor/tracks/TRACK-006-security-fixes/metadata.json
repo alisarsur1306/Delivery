@@ -1,0 +1,13 @@
+{
+  "track_id": "TRACK-006-security-fixes",
+  "title": "Security Fixes — Checkout Price Manipulation & Review Auth Bypass",
+  "status": "executing",
+  "created": "2026-02-18",
+  "apps": [],
+  "packages": [],
+  "migrations": [
+    "20260220000009_fix_checkout_security.sql",
+    "20260220000010_fix_review_policy.sql"
+  ],
+  "superpower_enhanced": true
+}

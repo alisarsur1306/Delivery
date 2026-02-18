@@ -1,0 +1,43 @@
+# Admin: login → Orders → assert filters and "שיוך שליח" (assign courier).
+# Does not perform actual assign (would require selecting order + courier); smoke only.
+# Run: maestro test .maestro/flows/admin_orders_assign_flow.yaml
+appId: com.delivery.adminApp
+---
+- launchApp
+- takeScreenshot: admin_assign_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.admin@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoAdmin123!"
+- hideKeyboard
+- tapOn: "התחבר|Sign In"
+- extendedWaitUntil:
+    visible: "לוח בקרה|Dashboard"
+    timeout: 25000
+- takeScreenshot: admin_assign_02_dashboard
+
+# Orders
+- tapOn: "כל המשלוחים"
+- extendedWaitUntil:
+    visible: "סינון לפי סטטוס"
+    timeout: 12000
+- takeScreenshot: admin_assign_03_orders
+- assertVisible: "סינון לפי סטטוס"
+- runFlow:
+    when:
+      visible: "שיוך שליח"
+    commands:
+      - assertVisible: "שיוך שליח"
+      - takeScreenshot: admin_assign_04_assign_button
+- runFlow:
+    when:
+      visible: "עדכון סטטוס"
+    commands:
+      - assertVisible: "עדכון סטטוס"
+      - takeScreenshot: admin_assign_05_status
+- back

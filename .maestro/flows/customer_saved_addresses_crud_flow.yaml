@@ -1,0 +1,104 @@
+# Customer: Saved addresses CRUD — add, edit, delete addresses in profile.
+# Tests the full lifecycle of managing saved delivery addresses.
+# Run: maestro test .maestro/flows/customer_saved_addresses_crud_flow.yaml
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_addr_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 25000
+
+# Navigate to Profile
+- tapOn: "Profile|פרופיל"
+- extendedWaitUntil:
+    visible: "My Profile|הפרופיל שלי"
+    timeout: 12000
+- takeScreenshot: customer_addr_02_profile
+
+# --- Scroll to saved addresses section ---
+- scrollUntilVisible:
+    element: "Saved Addresses|כתובות שמורות"
+    direction: DOWN
+    timeout: 5000
+- takeScreenshot: customer_addr_03_addresses_section
+
+# --- Add new address ---
+- runFlow:
+    when:
+      visible: "Add|הוסף"
+    commands:
+      - tapOn: "Add|הוסף"
+      - extendedWaitUntil:
+          visible: "כתובת חדשה"
+          timeout: 5000
+      - takeScreenshot: customer_addr_04_add_dialog
+      # Fill label
+      - tapOn: "תווית (בית, עבודה...)|תווית"
+      - inputText: "בדיקה"
+      - hideKeyboard
+      # Fill address
+      - tapOn: "כתובת מלאה"
+      - inputText: "רחוב דיזנגוף 100, תל אביב"
+      - hideKeyboard
+      - takeScreenshot: customer_addr_05_filled_form
+      # Save
+      - tapOn: "Save|שמור"
+      - extendedWaitUntil:
+          visible: "בדיקה"
+          timeout: 8000
+      - takeScreenshot: customer_addr_06_address_added
+
+# --- Edit address ---
+- runFlow:
+    when:
+      visible: "Edit|ערוך"
+    commands:
+      - tapOn:
+          text: "Edit|ערוך"
+          index: 0
+      - extendedWaitUntil:
+          visible: "עריכת כתובת"
+          timeout: 5000
+      - takeScreenshot: customer_addr_07_edit_dialog
+      # Cancel edit (don't change)
+      - tapOn: "Cancel|ביטול"
+
+# --- Set default address ---
+- runFlow:
+    when:
+      visible: "הגדר כברירת מחדל"
+    commands:
+      - tapOn:
+          text: "הגדר כברירת מחדל"
+          index: 0
+      - takeScreenshot: customer_addr_08_set_default
+
+# --- Delete address (the test one we created) ---
+- runFlow:
+    when:
+      visible: "Delete|מחיקה"
+    commands:
+      - tapOn:
+          text: "Delete|מחיקה"
+          index: 0
+      - extendedWaitUntil:
+          visible: "מחיקת כתובת"
+          timeout: 5000
+      - takeScreenshot: customer_addr_09_delete_confirm
+      - tapOn: "Delete|מחיקה"
+      - takeScreenshot: customer_addr_10_after_delete

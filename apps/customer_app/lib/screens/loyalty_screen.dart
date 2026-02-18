@@ -135,24 +135,31 @@ class LoyaltyScreen extends ConsumerWidget {
             data: (data) {
               final points = (data?['points'] as num?)?.toInt() ?? 0;
               final streak = (data?['streak_weeks'] as num?)?.toInt() ?? 0;
-              return Card(
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _t.tr('customer.loyalty.availablePoints', args: {'points': '$points'}),
-                        style: Theme.of(context).textTheme.titleMedium,
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _t.tr('customer.loyalty.availablePoints', args: {'points': '$points'}),
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          if (streak > 0)
+                            Text(
+                              _t.tr('customer.loyalty.weekStreak', args: {'weeks': '$streak'}),
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                        ],
                       ),
-                      if (streak > 0)
-                        Text(
-                          _t.tr('customer.loyalty.weekStreak', args: {'weeks': '$streak'}),
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                    ],
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 16),
+                  _RedemptionSection(availablePoints: points),
+                ],
               );
             },
             loading: () => const LoyaltyCardSkeleton(),
@@ -262,6 +269,172 @@ class LoyaltyScreen extends ConsumerWidget {
     showCustomSnackBar(context, message: _t.tr('customer.loyalty.copied', args: {'code': code}), variant: SnackBarVariant.info);
   }
 }
+
+// ---------------------------------------------------------------------------
+// Redemption tiers
+// ---------------------------------------------------------------------------
+
+/// Redemption tier definition.
+class _RedemptionTier {
+  const _RedemptionTier({required this.points, required this.valueIls});
+  final int points;
+  final double valueIls;
+}
+
+const _kRedemptionTiers = [
+  _RedemptionTier(points: 100, valueIls: 10),
+  _RedemptionTier(points: 200, valueIls: 20),
+  _RedemptionTier(points: 500, valueIls: 50),
+];
+
+/// Shows the "Redeem Points" card with the available tiers.
+class _RedemptionSection extends ConsumerStatefulWidget {
+  const _RedemptionSection({required this.availablePoints});
+
+  final int availablePoints;
+
+  @override
+  ConsumerState<_RedemptionSection> createState() => _RedemptionSectionState();
+}
+
+class _RedemptionSectionState extends ConsumerState<_RedemptionSection> {
+  bool _loading = false;
+
+  Future<void> _redeem(_RedemptionTier tier) async {
+    final uid = currentUserId;
+    if (uid == null) return;
+    if (widget.availablePoints < tier.points) return;
+
+    setState(() => _loading = true);
+    try {
+      // TODO(backend): replace with RPC `redeem_loyalty_points` once available.
+      // For now we directly insert a promo code for the user.
+      final code = 'LOYALTY${tier.points}_${DateTime.now().millisecondsSinceEpoch}';
+      await DeliverySupabase.client.from('promo_codes').insert({
+        'code': code,
+        'discount_type': 'fixed',
+        'value': tier.valueIls,
+        'assigned_user_id': uid,
+        'valid_until':
+            DateTime.now().toUtc().add(const Duration(days: 30)).toIso8601String(),
+      });
+      ref.invalidate(loyaltyAccountProvider);
+      ref.invalidate(myReferralCouponsProvider);
+      if (mounted) {
+        showCustomSnackBar(
+          context,
+          message: _t.tr(
+            'customer.loyalty.redeemSuccess',
+            args: {'code': code, 'amount': formatPrice(tier.valueIls)},
+          ),
+          variant: SnackBarVariant.success,
+          duration: const Duration(seconds: 5),
+        );
+      }
+    } catch (e) {
+      debugPrint('loyalty redeem error: $e');
+      if (mounted) {
+        showCustomSnackBar(
+          context,
+          message: _t.tr('customer.loyalty.redeemError'),
+          variant: SnackBarVariant.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsetsDirectional.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              _t.tr('customer.loyalty.redeemTitle'),
+              style: Theme.of(context)
+                  .textTheme
+                  .titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _t.tr('customer.loyalty.redeemSubtitle'),
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 12),
+            ..._kRedemptionTiers.map((tier) {
+              final canRedeem = widget.availablePoints >= tier.points;
+              return Padding(
+                padding: const EdgeInsetsDirectional.only(bottom: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _t.tr(
+                              'customer.loyalty.redeemTierLabel',
+                              args: {
+                                'points': '${tier.points}',
+                                'amount': formatPrice(tier.valueIls),
+                              },
+                            ),
+                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w500,
+                                  color: canRedeem
+                                      ? scheme.onSurface
+                                      : scheme.onSurfaceVariant,
+                                ),
+                          ),
+                          if (!canRedeem)
+                            Text(
+                              _t.tr(
+                                'customer.loyalty.redeemNeedMore',
+                                args: {
+                                  'missing': '${tier.points - widget.availablePoints}',
+                                },
+                              ),
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.tonal(
+                      onPressed: (_loading || !canRedeem) ? null : () => _redeem(tier),
+                      child: _loading
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Text(_t.tr('customer.loyalty.redeemButton')),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Enter referral code
+// ---------------------------------------------------------------------------
 
 class _EnterReferralCodeSection extends ConsumerStatefulWidget {
   @override

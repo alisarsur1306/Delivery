@@ -1,0 +1,45 @@
+---
+description: Conductor-style workflow — plan-first, phased execution, evaluate then fix. Apply for large features or when user asks to "plan first" or use "conductor".
+globs: conductor/**/*
+alwaysApply: false
+---
+
+# Conductor-style workflow (Cursor-adapted)
+
+Adapted from [conductor-orchestrator-superpowers](https://github.com/Ibrahim-3d/conductor-orchestrator-superpowers). Use when working in `conductor/` or when the user asks for a **plan-first** approach or **conductor** workflow.
+
+## Evaluate-Loop (high level)
+
+1. **Plan** — From a goal/spec: create phased tasks with dependencies and a DAG (for ordering; Cursor runs sequentially).
+2. **Evaluate plan** — Check: every task traces to spec, no overlap with existing work, dependencies valid, tasks session-sized.
+3. **Execute** — Implement tasks one by one; after each: update plan (mark done), run verification (`flutter analyze`, build if applicable).
+4. **Evaluate execution** — Code quality (analyze, patterns), UI/UX if applicable (design tokens, RTL, accessibility), business logic.
+5. **Fix** — Address failures; loop back to step 4 (max 3 fix cycles, then escalate to user).
+
+## Conductor folder layout
+
+- `conductor/tracks.md` — Registry of tracks (goal, status, track id).
+- `conductor/workflow.md` — Short process description (this rule).
+- `conductor/tracks/<track_id>/` — One folder per “track” (feature/work):
+  - `spec.md` — Requirements and acceptance criteria.
+  - `plan.md` — Phased task list with checkboxes, optional DAG block.
+  - `metadata.json` — Optional: `loop_state` (current_step, step_status, checkpoints).
+
+## Plan format (plan.md)
+
+- Phases (e.g. Phase 1: Foundation, Phase 2: Integration).
+- Each task: **description**, **files** (specific paths), **acceptance criteria**, **depends_on** (task ids).
+- Optional DAG (YAML) for dependency order; Cursor executes in dependency order, one task at a time.
+- Tasks should be **session-sized** (completable in one go).
+
+## Verification (Delivery project)
+
+- **Analyze:** `flutter analyze apps/<app>` and `packages/delivery_ui` (see .cursorrules).
+- **Build (if needed):** `flutter build ios --no-codesign` from app dir.
+- **Conventions:** RTL (Directionality, EdgeInsetsDirectional), no silent catch, context.mounted after async.
+
+## When to use
+
+- User says “plan first”, “use conductor”, “break this into a plan”, or “orchestrate this feature”.
+- Feature is large (multi-file, multi-step); benefit from spec + plan before coding.
+- Working inside `conductor/` (editing spec, plan, or track files).

@@ -1,0 +1,58 @@
+# Partner app core smoke: login + navigation to Orders/Menu/Settings.
+# iOS: com.delivery.partnerApp | Android: com.delivery.partner_app
+appId: com.delivery.partnerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: partner_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.partner@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoPartner123!"
+- hideKeyboard
+- hideKeyboard
+- tapOn: "התחבר|Sign In"
+
+# Home: cards (Orders/Menu/Settings), empty-state, or app bar (Partner/שותף); profile may load.
+- extendedWaitUntil:
+    visible: "הגדרות|Settings|הגדרות מסעדה|Restaurant Settings|הזמנות|Orders|עורך תפריט|Menu Editor|עדיין לא יצרת מסעדה|הגדר את המסעדה|שותף|Partner"
+    timeout: 30000
+- takeScreenshot: partner_02_home
+
+# Orders (only when restaurant exists)
+- runFlow:
+    when:
+      visible: "הזמנות|Orders|Delivery"
+    commands:
+      - tapOn: "הזמנות"
+      - extendedWaitUntil:
+          visible: "הזמנות (KDS)"
+          timeout: 10000
+      - takeScreenshot: partner_03_orders
+      - back
+
+# Menu editor (only when restaurant exists)
+- runFlow:
+    when:
+      visible: "עורך תפריט"
+    commands:
+      - tapOn: "עורך תפריט"
+      - extendedWaitUntil:
+          visible: "תפריט"
+          timeout: 10000
+      - takeScreenshot: partner_04_menu_editor
+      - back
+
+# Settings
+- tapOn:
+    text: "הגדרות"
+    index: 0
+- extendedWaitUntil:
+    visible: "הגדרות"
+    timeout: 10000
+- takeScreenshot: partner_05_settings

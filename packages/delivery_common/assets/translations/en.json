@@ -71,7 +71,13 @@
     "orderApproved": "Order approved and prep started – {minutes} minutes",
     "approveError": "Error approving order: {error}",
     "minutesAbbr": "min",
-    "newOrderAlert": "New order received!"
+    "newOrderAlert": "New order received!",
+    "swipeToApprove": "Swipe to approve",
+    "orderApprovedUndo": "Order {number} approved",
+    "undo": "Undo",
+    "unsavedChanges": "Unsaved Changes",
+    "unsavedChangesMessage": "You have unsaved changes. Exit anyway?",
+    "discardChanges": "Discard"
   },
   "courier": {
     "availableDeliveries": "Available Deliveries",
@@ -122,7 +128,13 @@
     "progressOnTheWay": "On the way",
     "progressDelivered": "Delivered",
     "locationPermissionRequiredForTracking": "Location tracking requires location permission. You can enable it in app settings.",
-    "openSettings": "Open Settings"
+    "openSettings": "Open Settings",
+    "locationPermissionRequired": "Location permission required",
+    "locationPermissionDenied": "Cannot go online without location permission",
+    "locationPermissionExplanation": "The app needs location permission to allow you to receive deliveries and track your location.",
+    "swipeToAccept": "Accept",
+    "orderClaimed": "Delivery claimed",
+    "undoClaim": "Undo"
   },
   "admin": {
     "users": "Users",
@@ -185,7 +197,20 @@
     "promoDeleted": "Promo deleted",
     "noPromos": "No promo codes",
     "promosWillAppear": "Promo codes will appear here",
-    "loadPromosError": "Error loading promos"
+    "loadPromosError": "Error loading promos",
+    "roleCustomer": "Customer",
+    "roleCourier": "Courier",
+    "rolePartner": "Partner",
+    "roleAdmin": "Admin",
+    "searchByNameOrEmail": "Search by name or email",
+    "disputeTypeAll": "All types",
+    "disputeTypeQuality": "Quality",
+    "disputeTypeDelivery": "Delivery",
+    "disputeTypeMissingItem": "Missing item",
+    "disputeTypeWrongItem": "Wrong item",
+    "disputeTypeOvercharge": "Overcharge",
+    "loadMore": "Load more",
+    "courierDistance": "{distance} km"
   },
   "partnerSettings": {
     "thermalPrinter": "Thermal Printer",
@@ -232,7 +257,13 @@
     "restaurantNameRequired": "Restaurant name is required",
     "restaurantDetailsSaved": "Restaurant details saved",
     "restaurantDetailsSaveError": "Error saving restaurant details",
-    "tapToEdit": "Tap to edit"
+    "tapToEdit": "Tap to edit",
+    "copyHoursToAllDays": "Copy to all days",
+    "hoursCopiedToAllDays": "Hours copied to all days",
+    "printerConnectionRefused": "Printer connection refused — check that the printer is on and connected to the network",
+    "printerTimeout": "Printer connection timed out — check the connection",
+    "printerUnknownError": "Unknown print error — try again",
+    "autoPrint": "Auto-print on order approval"
   },
   "cart": {
     "invalidCode": "Invalid code",

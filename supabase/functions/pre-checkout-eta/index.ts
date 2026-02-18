@@ -1,6 +1,6 @@
 // Pre-checkout ETA: given restaurantId and delivery address (or lat/lng), returns eta_minutes and delivery_fee.
 
-import "jsr:@supabase/functions-js/edge_runtime.d.ts";
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import * as Sentry from "https://esm.sh/@sentry/deno@8.40.0";
 
@@ -48,21 +48,27 @@ function haversineKm(
   return 12742 * Math.asin(Math.sqrt(a));
 }
 
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: { "Access-Control-Allow-Origin": "*" } });
+    return new Response("ok", { status: 200, headers: corsHeaders });
   }
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), {
       status: 405,
-      headers: { "Content-Type": "application/json" },
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
   const clientId = req.headers.get("x-forwarded-for") ?? req.headers.get("x-real-ip") ?? "anon";
   if (await checkRateLimit(clientId)) {
     return new Response(JSON.stringify({ error: "Too many requests" }), {
       status: 429,
-      headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
   try {
@@ -77,7 +83,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (!restaurantId) {
       return new Response(JSON.stringify({ error: "restaurantId required" }), {
         status: 400,
-        headers: { "Content-Type": "application/json" },
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
     const supabase = createClient(
@@ -92,7 +98,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (!restaurant) {
       return new Response(JSON.stringify({ error: "Restaurant not found" }), {
         status: 404,
-        headers: { "Content-Type": "application/json" },
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
     const prepMinutes = restaurant.prep_speed_minutes ?? 30;
@@ -153,31 +159,36 @@ Deno.serve(async (req: Request): Promise<Response> => {
       if (sub) deliveryFee = 0;
     }
 
-    await supabase.from("eta_snapshots").insert({
-      restaurant_id: restaurantId,
-      snapshot_type: "pre_checkout",
-      eta_minutes: etaMinutes,
-      prep_minutes: prepMinutes,
-      travel_minutes: deliveryMinutes,
-      delivery_fee: deliveryFee,
-      from_lat: rLat ?? undefined,
-      from_lng: rLng ?? undefined,
-      to_lat: typeof lat === "number" ? lat : undefined,
-      to_lng: typeof lng === "number" ? lng : undefined,
-    });
+    try {
+      await supabase.from("eta_snapshots").insert({
+        restaurant_id: restaurantId,
+        snapshot_type: "pre_checkout",
+        eta_minutes: etaMinutes,
+        prep_minutes: prepMinutes,
+        travel_minutes: deliveryMinutes,
+        delivery_fee: deliveryFee,
+        from_lat: rLat ?? undefined,
+        from_lng: rLng ?? undefined,
+        to_lat: typeof lat === "number" ? lat : undefined,
+        to_lng: typeof lng === "number" ? lng : undefined,
+      });
+    } catch (insertErr) {
+      if (SENTRY_DSN) Sentry.captureException(insertErr);
+      // Don't fail the request: still return ETA and fee so the client can complete checkout
+    }
 
     return new Response(
       JSON.stringify({ etaMinutes, deliveryFee }),
       {
         status: 200,
-        headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
       }
     );
   } catch (e) {
     if (SENTRY_DSN) Sentry.captureException(e);
     return new Response(JSON.stringify({ error: String(e) }), {
       status: 500,
-      headers: { "Content-Type": "application/json" },
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 });

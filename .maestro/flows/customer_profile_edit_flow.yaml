@@ -1,0 +1,70 @@
+# Customer: Profile editing — change name and phone number, save changes.
+# Tests the profile form fields and save functionality.
+# Run: maestro test .maestro/flows/customer_profile_edit_flow.yaml
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_profile_edit_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 25000
+
+# Navigate to Profile
+- tapOn: "Profile|פרופיל"
+- extendedWaitUntil:
+    visible: "My Profile|הפרופיל שלי"
+    timeout: 12000
+- takeScreenshot: customer_profile_edit_02_profile
+
+# --- Assert profile fields visible ---
+- assertVisible: "Full Name|שם מלא"
+- assertVisible: "Phone|טלפון"
+- takeScreenshot: customer_profile_edit_03_fields
+
+# --- Edit full name ---
+- tapOn: "Full Name|שם מלא"
+- eraseText: 50
+- inputText: "לקוח בדיקה מעודכן"
+- hideKeyboard
+
+# --- Edit phone ---
+- tapOn: "Phone|טלפון"
+- eraseText: 20
+- inputText: "0501234567"
+- hideKeyboard
+- takeScreenshot: customer_profile_edit_04_edited
+
+# --- Save changes ---
+- tapOn: "Save Changes|שמור שינויים"
+- extendedWaitUntil:
+    visible: "הפרופיל עודכן בהצלחה|My Profile|הפרופיל שלי"
+    timeout: 10000
+- takeScreenshot: customer_profile_edit_05_saved
+
+# --- Restore original name ---
+- tapOn: "Full Name|שם מלא"
+- eraseText: 50
+- inputText: "לקוח דוגמה"
+- hideKeyboard
+- tapOn: "Phone|טלפון"
+- eraseText: 20
+- hideKeyboard
+- tapOn: "Save Changes|שמור שינויים"
+- extendedWaitUntil:
+    visible: "הפרופיל עודכן בהצלחה|My Profile|הפרופיל שלי"
+    timeout: 10000
+- takeScreenshot: customer_profile_edit_06_restored

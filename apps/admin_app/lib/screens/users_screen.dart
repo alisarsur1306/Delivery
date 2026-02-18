@@ -9,12 +9,28 @@ final _t = globalTranslationService;
 final profilesProvider = FutureProvider.autoDispose((ref) async {
   final res = await DeliverySupabase.client
       .from('profiles')
-      .select()
+      .select('id, full_name, avatar_url, role, phone, referral_code, created_at')
       .order('created_at', ascending: false);
   return (res as List)
       .map((e) => Profile.fromJson(e as Map<String, dynamic>))
       .toList();
 });
+
+/// Maps an English role key to its localised Hebrew label.
+String _roleLabel(String role) {
+  switch (role) {
+    case 'customer':
+      return _t.tr('admin.roleCustomer');
+    case 'courier':
+      return _t.tr('admin.roleCourier');
+    case 'partner':
+      return _t.tr('admin.rolePartner');
+    case 'admin':
+      return _t.tr('admin.roleAdmin');
+    default:
+      return role;
+  }
+}
 
 final adminUserSearchProvider = StateProvider<String>((ref) => '');
 final adminUserRoleFilterProvider = StateProvider<String?>((ref) => null);
@@ -33,7 +49,10 @@ final filteredProfilesProvider = Provider.autoDispose<List<Profile>>((ref) {
         filtered = filtered.where((p) {
           final name = (p.fullName ?? '').toLowerCase();
           final id = p.id.toLowerCase();
-          return name.contains(query) || id.contains(query);
+          final phone = (p.phone ?? '').toLowerCase();
+          return name.contains(query) ||
+              id.contains(query) ||
+              phone.contains(query);
         }).toList();
       }
       return filtered;
@@ -58,10 +77,12 @@ class UsersScreen extends ConsumerWidget {
         actions: [
           DropdownButton<String?>(
             value: ref.watch(adminUserRoleFilterProvider),
-            hint: Text(AdminStrings.role),
+            hint: Text(_t.tr('admin.role')),
             items: [
               DropdownMenuItem(value: null, child: Text(_t.tr('admin.all'))),
-              ..._roles.map((r) => DropdownMenuItem(value: r, child: Text(r))),
+              ..._roles.map(
+                (r) => DropdownMenuItem(value: r, child: Text(_roleLabel(r))),
+              ),
             ],
             onChanged: (v) =>
                 ref.read(adminUserRoleFilterProvider.notifier).state = v,
@@ -74,7 +95,7 @@ class UsersScreen extends ConsumerWidget {
             padding: const EdgeInsetsDirectional.all(8),
             child: TextField(
               decoration: InputDecoration(
-                labelText: AdminStrings.searchPlaceholder,
+                labelText: _t.tr('admin.searchByNameOrEmail'),
                 border: const OutlineInputBorder(),
                 prefixIcon: const Icon(Icons.search),
               ),
@@ -97,7 +118,7 @@ class UsersScreen extends ConsumerWidget {
                         final p = list[i];
                         return ListTile(
                           title: Text(p.fullName ?? p.id),
-                          subtitle: Text('${p.role} · ${p.id.substring(0, 8)}'),
+                          subtitle: Text('${_roleLabel(p.role)} · ${p.id.substring(0, 8)}'),
                           trailing: Icon(
                             Directionality.of(context) == TextDirection.rtl
                                 ? Icons.chevron_left
@@ -238,9 +259,11 @@ class _UserEditSheetState extends State<_UserEditSheet> {
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
             initialValue: _role,
-            decoration: InputDecoration(labelText: AdminStrings.role),
+            decoration: InputDecoration(labelText: _t.tr('admin.role')),
             items: _roles
-                .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                .map(
+                  (r) => DropdownMenuItem(value: r, child: Text(_roleLabel(r))),
+                )
                 .toList(),
             onChanged: (v) {
               if (v != null) setState(() => _role = v);

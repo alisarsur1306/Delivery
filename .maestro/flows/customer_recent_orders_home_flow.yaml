@@ -1,0 +1,86 @@
+# Customer: Recent orders section on home screen + cart banner.
+# Tests the "Ordered recently" section and active cart banner visibility.
+# Requires: At least one past order for the demo customer.
+# Run: maestro test .maestro/flows/customer_recent_orders_home_flow.yaml
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_recent_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 25000
+- takeScreenshot: customer_recent_02_home
+
+# --- Assert greeting visible ---
+- runFlow:
+    when:
+      visible: "שלום"
+    commands:
+      - assertVisible: "שלום"
+      - takeScreenshot: customer_recent_03_greeting
+
+# --- Check "Recently ordered" section ---
+- runFlow:
+    when:
+      visible: "הזמנת מהם לאחרונה"
+    commands:
+      - assertVisible: "הזמנת מהם לאחרונה"
+      - takeScreenshot: customer_recent_04_recent_section
+
+# --- Check "All restaurants" section ---
+- runFlow:
+    when:
+      visible: "כל המסעדות"
+    commands:
+      - assertVisible: "כל המסעדות"
+      - takeScreenshot: customer_recent_05_all_restaurants
+
+# --- Add item to generate cart banner ---
+- tapOn:
+    text: "פיצה בראנץ"
+    index: 0
+- extendedWaitUntil:
+    visible: "Increase quantity|הוסף כמות"
+    timeout: 15000
+- tapOn:
+    text: "Increase quantity|הוסף כמות"
+    index: 0
+
+# Go back to home
+- back
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 10000
+
+# --- Assert cart banner is visible ---
+- runFlow:
+    when:
+      visible: "פריטים בעגלה"
+    commands:
+      - assertVisible: "פריטים בעגלה"
+      - takeScreenshot: customer_recent_06_cart_banner
+
+# --- Tap cart banner to go to cart ---
+- runFlow:
+    when:
+      visible: "המשך הזמנה"
+    commands:
+      - tapOn: "המשך הזמנה"
+      - extendedWaitUntil:
+          visible: "Checkout|השלמת הזמנה"
+          timeout: 8000
+      - takeScreenshot: customer_recent_07_cart_from_banner

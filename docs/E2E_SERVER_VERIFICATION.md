@@ -1,6 +1,6 @@
 # End-to-End Server-Side Verification
 
-סטטוס צד שרת: Edge Functions, RLS, Backend (אופציונלי), וכל תהליך E2E.
+סטטוס צד שרת: Edge Functions, RLS (אין שרת Node נפרד בפרוד).
 
 ---
 
@@ -24,7 +24,7 @@
 |-----|--------|--------|------------|
 | 1 | כניסה לאפליקציה | Auth (Supabase Auth) | התחברות עם אימייל/סיסמה; פרופיל נוצר ב־handle_new_user. |
 | 2 | רשימת מסעדות + ETA | `discovery-eta` (אם יש רשימת מסעדות) | POST `{ restaurantIds: ["uuid1","uuid2"] }` → מחזיר `eta` לכל id. |
-| 3 | פתיחת סל / טעינת ETA ודמי משלוח | `pre-checkout-eta` (או Backend אם BACKEND_URL מוגדר) | POST `{ restaurantId, lat?, lng?, customerId? }` → `etaMinutes`, `deliveryFee`. אם יש מנוי תקף → deliveryFee 0. |
+| 3 | פתיחת סל / טעינת ETA ודמי משלוח | `pre-checkout-eta` (Edge Function) | POST `{ restaurantId, lat?, lng?, customerId? }` → `etaMinutes`, `deliveryFee`. אם יש מנוי תקף → deliveryFee 0. |
 | 4 | החלת קוד הנחה | `validate-promo` | POST `{ code, subtotal }` → `valid` + `discount` או `error`. |
 | 5 | שליחת הזמנה | Supabase: `orders` insert + `order_items` insert | RLS: Customer can insert orders (customer_id = auth.uid()); Insert order_items עם בדיקה ש־order שייך ל־customer. |
 | 6 | ניווט להזמנה | - | לקוח עובר ל־/order/:id. |
@@ -66,12 +66,12 @@
 
 ---
 
-## 3. Backend (אופציונלי)
+## 3. Edge Functions (ללא Backend בפרוד)
 
-- כאשר `BACKEND_URL` מוגדר ב־customer_app: `fetchPreCheckoutEtaFromBackend` קורא ל־POST `/api/eta/pre-checkout` עם JWT.
-- אם Backend מחזיר תשובה תקינה – משתמשים ב־etaMinutes ו־deliveryFee משם; אחרת נופלים ל־Edge Function `pre-checkout-eta`.
+- ETA ודמי משלוח מסופקים על ידי Edge Function `pre-checkout-eta` (anon key מורשה; אימות בתוך הפונקציה).
+- **eta_snapshots:** ללא policies – רק service_role (Edge).
 
-**בדיקה:** הגדר BACKEND_URL ו־JWT תקין ובדוק שהלקוח מקבל ETA/דמי משלוח מהבקאנד.
+**בדיקה:** הרץ `./scripts/verify_prod.sh` או פתח סל באפליקציה – אין 401 על pre-checkout-eta.
 
 ---
 
@@ -96,7 +96,7 @@
    הטבלה `promo_codes` כוללת `usage_limit`, אבל ה־Edge Function לא בודק ולא מעדכן שימוש. כדי לאכוף הגבלת שימושים נדרש: טבלת רדמפשנים (למשל order→promo_code_id) או מונה גלובלי, ועדכון/בדיקה ב־validate-promo (או בשלב יצירת ההזמנה).
 
 2. **sign-payment-request – JWT**  
-   הקוד כולל TODO: "Verify JWT and that customerId matches auth.uid()". עד שלא ממומש – כל client יכול לשלוח orderId/customerId/amount. יש לאמת JWT ולקשור customerId ל־auth.uid() לפני קריאה ל־Hyp.
+   ממומש: הפונקציה דורשת `Authorization: Bearer <JWT>`, מאמתת את המשתמש עם `supabaseAuth.auth.getUser(token)`, ומחזירה 403 אם `customerId !== user.id`. ראה `supabase/functions/sign-payment-request/index.ts`.
 
 3. **delivery-eta – הרשאות**  
    אין בדיקה שהמבקש הוא לקוח ההזמנה או שליח. מבחינת אבטחה ה־orderId הוא UUID ולכן קשה לניחוש; אם רוצים הגנה מפורשת – להעביר JWT ולאמת ש־auth.uid() = order.customer_id או order.courier_id.

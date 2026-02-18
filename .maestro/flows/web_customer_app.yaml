@@ -1,0 +1,6 @@
+# Flow ל־Web (Chrome): פותח את Customer App בדפדפן
+# הרץ קודם: ./scripts/run_customer.sh (מריץ על פורט 8080)
+url: http://localhost:8080
+---
+- launchApp
+- takeScreenshot: customer_app_web_launch

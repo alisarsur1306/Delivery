@@ -1,0 +1,122 @@
+# Customer: Full E2E smoke test — covers login, browse, cart, order, track, rate.
+# Supports both English and Hebrew UI (EN on iOS simulator).
+# Run: maestro test .maestro/flows/customer_full_e2e_smoke_flow.yaml
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_e2e_01_launch
+
+# ═══════════════════════════════════
+# STEP 1: Login
+# ═══════════════════════════════════
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+# "Sign In" x4 in accessibility: screen(0), title(1), button(2), text(3)
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 25000
+- takeScreenshot: customer_e2e_02_home
+
+# ═══════════════════════════════════
+# STEP 2: Browse — wait for restaurant cards
+# ═══════════════════════════════════
+- extendedWaitUntil:
+    visible: "פיצה בראנץ|ali sarsur"
+    timeout: 20000
+- takeScreenshot: customer_e2e_03_restaurants
+
+# ═══════════════════════════════════
+# STEP 3: Open Restaurant Menu
+# ═══════════════════════════════════
+- tapOn:
+    text: "פיצה בראנץ"
+    index: 0
+- extendedWaitUntil:
+    visible: "Increase quantity|הוסף כמות"
+    timeout: 15000
+- takeScreenshot: customer_e2e_04_menu
+
+# ═══════════════════════════════════
+# STEP 4: Add Item to Cart
+# ═══════════════════════════════════
+- tapOn:
+    text: "Increase quantity|הוסף כמות"
+    index: 0
+- extendedWaitUntil:
+    visible: "Show cart|הצג עגלה"
+    timeout: 5000
+- takeScreenshot: customer_e2e_05_item_added
+
+# ═══════════════════════════════════
+# STEP 5: Open Cart
+# ═══════════════════════════════════
+- tapOn: "Show cart|הצג עגלה"
+- extendedWaitUntil:
+    visible: "Checkout|השלמת הזמנה"
+    timeout: 8000
+- takeScreenshot: customer_e2e_06_cart
+
+# ═══════════════════════════════════
+# STEP 6: Select Pickup + Place Order
+# ═══════════════════════════════════
+- tapOn: "Self Pickup|איסוף עצמי"
+- tapOn: "Order Now|הזמן עכשיו"
+- extendedWaitUntil:
+    visible: "Confirm order?|לאשר הזמנה?"
+    timeout: 5000
+- takeScreenshot: customer_e2e_07_confirm
+# Tap "Order" button in the confirmation dialog
+- tapOn:
+    text: "Order|הזמן"
+    index: 0
+- extendedWaitUntil:
+    visible: "Order placed successfully!|ההזמנה נשלחה בהצלחה!"
+    timeout: 15000
+- takeScreenshot: customer_e2e_08_success
+
+# ═══════════════════════════════════
+# STEP 7: Order Tracking (if navigated there)
+# ═══════════════════════════════════
+- runFlow:
+    when:
+      visible: "Order Status|סטטוס הזמנה"
+    commands:
+      - takeScreenshot: customer_e2e_09_tracking
+- back
+
+# ═══════════════════════════════════
+# STEP 8: Navigate tabs
+# ═══════════════════════════════════
+- tapOn: "Orders|הזמנות"
+- extendedWaitUntil:
+    visible: "My Orders|ההזמנות שלי"
+    timeout: 12000
+- takeScreenshot: customer_e2e_10_orders
+
+- tapOn: "Profile|פרופיל"
+- extendedWaitUntil:
+    visible: "My Profile|הפרופיל שלי"
+    timeout: 12000
+- takeScreenshot: customer_e2e_11_profile
+
+- tapOn: "Rewards|הנאות"
+- extendedWaitUntil:
+    visible: "Rewards & Loyalty|הנאות ונאמנות"
+    timeout: 12000
+- takeScreenshot: customer_e2e_12_rewards
+
+- tapOn: "Home|ראשי"
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 10000
+- takeScreenshot: customer_e2e_13_back_home

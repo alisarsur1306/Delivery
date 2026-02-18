@@ -6,7 +6,7 @@
 
 ## Current Status
 
-All 4 tracks complete. No active track.
+Active track: TRACK-006-security-fixes (executing)
 
 ## Current Status
 
@@ -14,8 +14,8 @@ All 4 tracks complete. No active track.
 
 | Metric | Count |
 |--------|-------|
-| Total Tracks | 4 |
-| In Progress | 0 |
+| Total Tracks | 5 |
+| In Progress | 1 |
 | Planning | 0 |
 | Completed | 4 |
 | Blocked | 0 |

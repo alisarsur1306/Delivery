@@ -7,6 +7,35 @@ import 'package:delivery_ui/delivery_ui.dart';
 
 final _t = globalTranslationService;
 
+/// Dispute type options: null means "all types".
+const _disputeTypes = <String?>[
+  null,
+  'quality',
+  'delivery',
+  'missing_item',
+  'wrong_item',
+  'overcharge',
+];
+
+String _disputeTypeLabel(String? type) {
+  switch (type) {
+    case null:
+      return _t.tr('admin.disputeTypeAll');
+    case 'quality':
+      return _t.tr('admin.disputeTypeQuality');
+    case 'delivery':
+      return _t.tr('admin.disputeTypeDelivery');
+    case 'missing_item':
+      return _t.tr('admin.disputeTypeMissingItem');
+    case 'wrong_item':
+      return _t.tr('admin.disputeTypeWrongItem');
+    case 'overcharge':
+      return _t.tr('admin.disputeTypeOvercharge');
+    default:
+      return type;
+  }
+}
+
 final disputesFilterProvider = StateProvider<({String status, String? type})>(
   (ref) => (status: 'open', type: null),
 );
@@ -83,16 +112,26 @@ class _DisputesScreenState extends ConsumerState<DisputesScreen> {
         children: [
           Padding(
             padding: const EdgeInsetsDirectional.symmetric(horizontal: 16, vertical: 8),
-            child: TextField(
+            child: DropdownButtonFormField<String?>(
+              key: ValueKey(filter.type),
+              initialValue: filter.type,
               decoration: InputDecoration(
                 labelText: _t.tr('admin.filterByType'),
                 border: const OutlineInputBorder(),
               ),
+              items: _disputeTypes
+                  .map(
+                    (t) => DropdownMenuItem<String?>(
+                      value: t,
+                      child: Text(_disputeTypeLabel(t)),
+                    ),
+                  )
+                  .toList(),
               onChanged: (t) {
                 final s = ref.read(disputesFilterProvider);
                 ref.read(disputesFilterProvider.notifier).state = (
                   status: s.status,
-                  type: t.isEmpty ? null : t,
+                  type: t,
                 );
               },
             ),

@@ -5,51 +5,46 @@ import 'package:delivery_common/delivery_common.dart';
 
 import '../theme/design_tokens.dart';
 
-/// Order status flow per platform rules:
-/// CREATED -> CONFIRMED | REJECTED
-/// CONFIRMED -> PREPARING -> READY_FOR_PICKUP -> OUT_FOR_DELIVERY -> DELIVERED
-const List<String> _kMainStatusFlow = [
-  'CREATED',
-  'CONFIRMED',
-  'PREPARING',
-  'READY_FOR_PICKUP',
-  'OUT_FOR_DELIVERY',
-  'DELIVERED',
-];
-
 /// Single circular progress ring representing all order steps. The filled arc
 /// grows as the order progresses; current status label is shown below.
+/// Uses [deliveryStatusFlow] and [pickupStatusFlow] from delivery_common.
 class OrderStatusStepper extends StatelessWidget {
   const OrderStatusStepper({
     super.key,
     required this.currentStatus,
     this.rejected = false,
+    this.orderType,
   });
 
   final String currentStatus;
   final bool rejected;
+  final String? orderType;
 
   @override
   Widget build(BuildContext context) {
     final upper = currentStatus.toUpperCase();
+    final flow = orderType == 'pickup' ? pickupStatusFlow : deliveryStatusFlow;
 
-    int currentIndex = _kMainStatusFlow.indexOf(upper);
+    int currentIndex = flow.indexOf(upper);
     if (currentIndex < 0) currentIndex = 0;
     if (rejected) currentIndex = -1;
 
     return Semantics(
-      label: 'סטטוס ההזמנה: ${orderStatusLabel(currentStatus)}',
+      label: '${globalTranslationService.tr('ui.orderStatus')}: ${orderStatusLabel(currentStatus)}',
       child: Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(0, 8, 0, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            _CircleProgress(
-              progress: rejected
-                  ? 2 / _kMainStatusFlow.length
-                  : (currentIndex + 1) / _kMainStatusFlow.length,
-              isRejected: rejected,
+            Semantics(
+              label: globalTranslationService.tr('ui.stepProgress', args: {'current': '${currentIndex + 1}', 'total': '${flow.length}'}),
+              child: _CircleProgress(
+                progress: rejected
+                    ? 2 / flow.length
+                    : (currentIndex + 1) / flow.length,
+                isRejected: rejected,
+              ),
             ),
             const SizedBox(height: DesignTokens.spacingSm),
             Text(
@@ -107,7 +102,7 @@ class _CircleProgress extends StatelessWidget {
               Icons.close,
               size: 28,
               color: scheme.onErrorContainer,
-              semanticLabel: 'הזמנה נדחתה',
+              semanticLabel: globalTranslationService.tr('ui.orderRejected'),
             ),
         ],
       ),

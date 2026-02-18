@@ -1,0 +1,36 @@
+# Maestro config for Delivery project
+# Full test plan: docs/MAESTRO_TEST_PLAN.md
+# Run: maestro test .maestro/flows
+# Requires: Android emulator or iOS Simulator (no physical iOS device)
+
+env:
+  # Active app IDs used by flows (default: iOS bundle IDs for local simulator runs).
+  # Override these with Android IDs in CI/Android runs:
+  # -e APP_ID_CUSTOMER=com.delivery.customer_app
+  # -e APP_ID_PARTNER=com.delivery.partner_app
+  # -e APP_ID_COURIER=com.delivery.courier_app
+  # -e APP_ID_ADMIN=com.delivery.admin_app
+  APP_ID_CUSTOMER: com.delivery.customerApp
+  APP_ID_PARTNER: com.delivery.partnerApp
+  APP_ID_COURIER: com.delivery.courierApp
+  APP_ID_ADMIN: com.delivery.adminApp
+  # Android applicationId references (kept for documentation and explicit runs)
+  APP_ID_CUSTOMER_ANDROID: com.delivery.customer_app
+  APP_ID_PARTNER_ANDROID: com.delivery.partner_app
+  APP_ID_COURIER_ANDROID: com.delivery.courier_app
+  APP_ID_ADMIN_ANDROID: com.delivery.admin_app
+  # Default credentials (demo users) for login flows.
+  MAESTRO_CUSTOMER_EMAIL: demo.customer@delivery.test
+  MAESTRO_CUSTOMER_PASSWORD: DemoCustomer123!
+  MAESTRO_PARTNER_EMAIL: demo.partner@delivery.test
+  MAESTRO_PARTNER_PASSWORD: DemoPartner123!
+  MAESTRO_COURIER_EMAIL: demo.courier@delivery.test
+  MAESTRO_COURIER_PASSWORD: DemoCourier123!
+  MAESTRO_ADMIN_EMAIL: demo.admin@delivery.test
+  MAESTRO_ADMIN_PASSWORD: DemoAdmin123!
+  # Backward-compatible variables used by full_order_flow*.yaml
+  MAESTRO_EMAIL: demo.customer@delivery.test
+  MAESTRO_PASSWORD: DemoCustomer123!
+  # iOS Bundle IDs (use in flow appId when testing on iOS)
+  # com.delivery.customerApp, com.delivery.partnerApp, com.delivery.courierApp, com.delivery.adminApp
+  # For login flows, pass: -e MAESTRO_EMAIL=... -e MAESTRO_PASSWORD=...

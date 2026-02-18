@@ -49,6 +49,8 @@ class _ShimmerSkeletonState extends State<ShimmerSkeleton>
         theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.6);
     final highlight =
         widget.highlightColor ?? theme.colorScheme.surface.withValues(alpha: 0.9);
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final dir = isRtl ? -1.0 : 1.0;
     return AnimatedBuilder(
       animation: _animation,
       builder: (context, _) {
@@ -56,8 +58,9 @@ class _ShimmerSkeletonState extends State<ShimmerSkeleton>
           blendMode: BlendMode.srcATop,
           shaderCallback: (bounds) {
             return LinearGradient(
-              begin: AlignmentDirectional(-1 - _animation.value, 0),
-              end: AlignmentDirectional(1 - _animation.value, 0),
+              // Use Alignment (not AlignmentDirectional) — no Directionality in paint
+              begin: Alignment((-1 - _animation.value) * dir, 0),
+              end: Alignment((1 - _animation.value) * dir, 0),
               colors: [base, highlight, base],
               stops: const [0.0, 0.5, 1.0],
             ).createShader(bounds);
@@ -172,6 +175,105 @@ class MenuItemSkeleton extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Skeleton for the loyalty card – points card + referral row.
+class LoyaltyCardSkeleton extends StatelessWidget {
+  const LoyaltyCardSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ShimmerSkeleton(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Card(
+            child: Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                DesignTokens.spacingMd,
+                DesignTokens.spacingMd,
+                DesignTokens.spacingMd,
+                DesignTokens.spacingMd,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SkeletonBox(
+                    height: 20,
+                    width: 180,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  const SizedBox(height: 10),
+                  SkeletonBox(
+                    height: 14,
+                    width: 120,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          SkeletonBox(
+            height: 16,
+            width: 140,
+            borderRadius: BorderRadius.circular(4),
+          ),
+          const SizedBox(height: 10),
+          SkeletonBox(
+            height: 40,
+            borderRadius: BorderRadius.circular(8),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Skeleton for the profile screen – avatar + name/phone/email rows.
+class ProfileSkeleton extends StatelessWidget {
+  const ProfileSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ShimmerSkeleton(
+      child: SingleChildScrollView(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          DesignTokens.spacingLg,
+          DesignTokens.spacingLg,
+          DesignTokens.spacingLg,
+          DesignTokens.spacing2Xl,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: SkeletonBox(
+                width: 96,
+                height: 96,
+                borderRadius: BorderRadius.circular(48),
+              ),
+            ),
+            const SizedBox(height: DesignTokens.spacingLg),
+            SkeletonBox(
+              height: 56,
+              borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
+            ),
+            const SizedBox(height: DesignTokens.spacingMd),
+            SkeletonBox(
+              height: 56,
+              borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
+            ),
+            const SizedBox(height: DesignTokens.spacingMd),
+            SkeletonBox(
+              height: 56,
+              borderRadius: BorderRadius.circular(DesignTokens.radiusSm),
             ),
           ],
         ),

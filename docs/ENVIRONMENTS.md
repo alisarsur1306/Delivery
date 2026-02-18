@@ -14,7 +14,7 @@
 ## Production
 
 - **Supabase:** הפרויקט החי. מפתחות ייעודיים ל-Production.
-- **סודות:** API keys למפות, תשלומים, Redis (Upstash), Sentry DSN – רק ב-Backend או ב-Supabase Edge Secrets. לא להעלות מפתחות ל-Git.
+- **סודות:** API keys למפות, תשלומים, Redis (Upstash), Sentry DSN – ב-Supabase Edge Secrets (אין שרת Backend נפרד בפרוד). לא להעלות מפתחות ל-Git.
 - **מיגרציות:** רק אחרי ולידציה ב-CI (ראו `.github/workflows/supabase-migrations.yml`) ואישור. להריץ מיגרציות דרך Dashboard או `supabase db push` לאחר link לפרויקט Production.
 
 ## סיכום

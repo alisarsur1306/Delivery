@@ -28,7 +28,7 @@ class DropdownField<T> extends StatelessWidget {
     return Semantics(
       label: semanticLabel ?? label ?? hint,
       child: DropdownButtonFormField<T>(
-        value: value,
+        initialValue: value,
         items: items,
         onChanged: onChanged,
         decoration: InputDecoration(

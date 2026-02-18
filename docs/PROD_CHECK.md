@@ -1,7 +1,7 @@
 # בדיקת Prod – רשימת בדיקה
 
 הרץ את השלבים האלה כדי לוודא שהכל עובד בסביבת prod.  
-לסדר העלייה לפרוד (Supabase, Backend, Flutter) ראו [PROD_DEPLOY.md](PROD_DEPLOY.md).
+לסדר העלייה לפרוד (Supabase + Edge Functions + Flutter, בלי שרת נפרד) ראו [PROD_DEPLOY.md](PROD_DEPLOY.md).
 
 ---
 
@@ -15,9 +15,9 @@
    - **Authentication → Providers → Email → Leaked Password Protection** = מומלץ להפעיל (ראו [CODE_REVIEW_SECURITY.md](CODE_REVIEW_SECURITY.md)).
    - **Confirm email**: לכבות אם רוצים כניסה מיד אחרי הרשמה; אחרת להשאיר מופעל ולאמת אימייל.
 
-2. **Backend (אופציונלי ל־Auth)**
-   - `backend/.env` עם `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`.
-   - הרצת `node scripts/create-admin-user.js` – כדי ש־`alisarsur1306@gmail.com` יהיה עם role אדמין.
+2. **סקריפטים מקומיים**
+   - `backend/.env` עם `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (לסקריפט create-admin-user).
+   - הרצת `node scripts/create-admin-user.js` – כדי ש־`alisarsur1306@gmail.com` יהיה עם role אדמין. (אין צורך בשרת Node בפרוד.)
 
 3. **מכשיר / דפדפן**
    - מכשיר מחובר (`flutter devices`) או Chrome (`flutter run -d chrome`).
@@ -43,27 +43,13 @@ node scripts/create-admin-user.js
 ```
 
 **צפוי:** "Profile updated to admin" או "Admin user created successfully".  
-אם יש שגיאה – בדוק `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` ו־`DATABASE_URL` ב־`.env`.
+אם יש שגיאה – בדוק `SUPABASE_URL` ו־`SUPABASE_SERVICE_ROLE_KEY` ב־`.env`.
 
 ---
 
-## 2. Backend
+## 2. Edge Functions (אופציונלי)
 
-```bash
-cd backend
-npm run dev
-```
-
-בטרמינל אחר (מקומי):
-
-```bash
-curl http://localhost:3000/api/health
-```
-
-**פרוד (Render):** `curl https://delivery-backend-e75e.onrender.com/api/health` → `{"ok":true}`.
-
-**צפוי:** `{"ok":true}`.  
-אם Backend לא עולה – בדוק ש־`DATABASE_URL` נכון (סיסמה, host). אם פורט 3000 תפוס, עצור את התהליך הישן או שנה `PORT` ב־`.env`.
+**בדיקה אוטומטית:** הרץ `./scripts/verify_prod.sh` – בודק Edge Function pre-checkout-eta (דורש `SUPABASE_URL` ו־`SUPABASE_ANON_KEY`; אפשר לטעון מ־`backend/.env`). צפוי: אין 401.
 
 ---
 
@@ -104,6 +90,6 @@ export SUPABASE_URL=... SUPABASE_ANON_KEY=...
 | רכיב        | איך בודקים                          |
 |------------|--------------------------------------|
 | Supabase   | סקריפט create-admin-user רץ בהצלחה  |
-| Backend    | מקומי: `curl http://localhost:3000/api/health`. פרוד: `curl https://delivery-backend-e75e.onrender.com/api/health` → `{"ok":true}` |
+| Edge       | `./scripts/verify_prod.sh` (אופציונלי) – pre-checkout-eta ללא 401 |
 | Flutter    | הרשמה/כניסה עובדות באפליקציית לקוח  |
 | אדמין     | כניסה עם alisarsur1306@gmail.com עובדת באפליקציית אדמין |

@@ -2,12 +2,9 @@
 
 API keys and secrets must **not** be stored in client apps or in `delivery_common`. They belong only in:
 
-- **Backend (Node)** – environment variables (e.g. `.env`, not committed). Used for:
-  - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`
-  - Google Maps / Mapbox API keys (if ETA or geocoding runs in Backend)
-  - Payment provider secrets
-  - Upstash Redis (if rate limiting is done in Backend)
-  - Any other third‑party API keys used by the Backend
+- **Supabase Edge Functions** – בפרוד כל הסודות ב-Dashboard → Edge Functions → Secrets (מפות, Redis, תשלומים, Sentry). אין שרת Backend נפרד.
+
+- **Backend (Node)** – אופציונלי; לא נפרס בפרוד. אם בעתיד: `.env` (SUPABASE_*, מפות, תשלומים, Redis).
 
 - **Supabase project** – **Secrets** (Dashboard → Project Settings → Edge Functions → Secrets), or env for Edge Functions. Used for:
   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (for Edge Functions)
@@ -18,5 +15,5 @@ API keys and secrets must **not** be stored in client apps or in `delivery_commo
 ## Rules
 
 - **Never** put Maps, payment, or Redis keys in Flutter apps or in `packages/delivery_common`.
-- Prefer Backend for any call that needs a secret; use Edge + Supabase Secrets only when the flow must stay in Edge.
+- בפרוד: כל קריאה שצריכה סוד – ב-Edge Functions עם Supabase Secrets. Backend לא נטען.
 - Rotate keys if they might have been exposed; use different keys per environment (e.g. Staging vs Production).

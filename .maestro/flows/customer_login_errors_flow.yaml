@@ -1,0 +1,73 @@
+# Customer: Login error scenarios — wrong password, invalid email.
+# Tests that error messages appear correctly for bad credentials.
+# Run: maestro test .maestro/flows/customer_login_errors_flow.yaml
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_login_err_01_launch
+
+# Wait for auth screen
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+
+# --- Scenario 1: Wrong password ---
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "WrongPassword999!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+
+# Wait for error message
+- extendedWaitUntil:
+    visible: "אימייל או סיסמה שגויים|Invalid"
+    timeout: 10000
+- takeScreenshot: customer_login_err_02_wrong_password
+
+# --- Scenario 2: Empty fields ---
+# Clear the fields and try submitting empty
+- tapOn: "Email|אימייל"
+- eraseText: 50
+- tapOn: "Password|סיסמה"
+- eraseText: 50
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- takeScreenshot: customer_login_err_03_empty_fields
+
+# --- Scenario 3: Non-existent email ---
+- tapOn: "Email|אימייל"
+- inputText: "nonexistent.user.xyz@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "SomePassword123!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+
+# Wait for error
+- extendedWaitUntil:
+    visible: "אימייל או סיסמה שגויים|Invalid|משהו השתבש"
+    timeout: 10000
+- takeScreenshot: customer_login_err_04_nonexistent_email
+
+# --- Scenario 4: Successful login (verify recovery) ---
+- tapOn: "Email|אימייל"
+- eraseText: 50
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- eraseText: 50
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 25000
+- takeScreenshot: customer_login_err_05_success_after_errors

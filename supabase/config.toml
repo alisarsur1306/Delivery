@@ -1,8 +1,8 @@
 # Minimal config for Supabase CLI (lint, link). Migrations in supabase/migrations/.
+# Apply migrations via Supabase MCP (apply_migration/execute_sql), Dashboard SQL Editor, or: supabase link && supabase db push (no backend).
 # See https://supabase.com/docs/guides/cli/config
 
-[project]
-id = "delivery"
+project_id = "delivery"
 
 [api]
 enabled = true
@@ -17,3 +17,12 @@ shadow_port = 54320
 [studio]
 enabled = true
 port = 54323
+
+# Allow anon key (no user JWT required). Auth is handled inside the function where needed (e.g. customerId verified via getUser).
+# See Supabase: "Verify JWT with legacy secret" OFF + auth logic in code.
+[functions.pre-checkout-eta]
+verify_jwt = false
+[functions.discovery-eta]
+verify_jwt = false
+[functions.delivery-eta]
+verify_jwt = false

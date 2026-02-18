@@ -71,7 +71,13 @@
     "orderApproved": "تمت الموافقة على الطلب وبدأ التحضير – {minutes} دقائق",
     "approveError": "خطأ في الموافقة على الطلب: {error}",
     "minutesAbbr": "د",
-    "newOrderAlert": "تم استلام طلب جديد!"
+    "newOrderAlert": "تم استلام طلب جديد!",
+    "swipeToApprove": "اسحب للموافقة",
+    "orderApprovedUndo": "تمت الموافقة على الطلب {number}",
+    "undo": "تراجع",
+    "unsavedChanges": "تغييرات غير محفوظة",
+    "unsavedChangesMessage": "لديك تغييرات غير محفوظة. هل تريد الخروج على أي حال؟",
+    "discardChanges": "تجاهل"
   },
   "courier": {
     "availableDeliveries": "توصيلات متاحة",
@@ -122,7 +128,13 @@
     "progressOnTheWay": "في الطريق",
     "progressDelivered": "التوصيل",
     "locationPermissionRequiredForTracking": "تتبع الموقع يتطلب إذن الموقع. يمكنك تفعيله في إعدادات التطبيق.",
-    "openSettings": "فتح الإعدادات"
+    "openSettings": "فتح الإعدادات",
+    "locationPermissionRequired": "إذن الموقع مطلوب",
+    "locationPermissionDenied": "لا يمكن الاتصال بدون إذن الموقع",
+    "locationPermissionExplanation": "يحتاج التطبيق إلى إذن الموقع للسماح لك باستقبال التوصيلات وتتبع موقعك.",
+    "swipeToAccept": "قبول",
+    "orderClaimed": "تم أخذ التوصيل",
+    "undoClaim": "تراجع"
   },
   "admin": {
     "users": "المستخدمون",
@@ -185,7 +197,20 @@
     "promoDeleted": "تم حذف القسيمة",
     "noPromos": "لا توجد قسائم",
     "promosWillAppear": "ستظهر القسائم هنا",
-    "loadPromosError": "خطأ في تحميل القسائم"
+    "loadPromosError": "خطأ في تحميل القسائم",
+    "roleCustomer": "عميل",
+    "roleCourier": "سائق",
+    "rolePartner": "شريك",
+    "roleAdmin": "مدير",
+    "searchByNameOrEmail": "البحث بالاسم أو البريد الإلكتروني",
+    "disputeTypeAll": "جميع الأنواع",
+    "disputeTypeQuality": "جودة",
+    "disputeTypeDelivery": "توصيل",
+    "disputeTypeMissingItem": "عنصر مفقود",
+    "disputeTypeWrongItem": "عنصر خاطئ",
+    "disputeTypeOvercharge": "زيادة في الرسوم",
+    "loadMore": "تحميل المزيد",
+    "courierDistance": "{distance} كم"
   },
   "partnerSettings": {
     "thermalPrinter": "طابعة حرارية",
@@ -232,7 +257,13 @@
     "restaurantNameRequired": "اسم المطعم مطلوب",
     "restaurantDetailsSaved": "تم حفظ تفاصيل المطعم",
     "restaurantDetailsSaveError": "خطأ في حفظ تفاصيل المطعم",
-    "tapToEdit": "اضغط للتعديل"
+    "tapToEdit": "اضغط للتعديل",
+    "copyHoursToAllDays": "نسخ إلى جميع الأيام",
+    "hoursCopiedToAllDays": "تم نسخ الساعات إلى جميع الأيام",
+    "printerConnectionRefused": "رُفض الاتصال بالطابعة — تحقق من تشغيل الطابعة واتصالها بالشبكة",
+    "printerTimeout": "انتهت مهلة الاتصال بالطابعة — تحقق من الاتصال",
+    "printerUnknownError": "خطأ غير معروف في الطباعة — حاول مرة أخرى",
+    "autoPrint": "طباعة تلقائية عند قبول الطلب"
   },
   "cart": {
     "invalidCode": "رمز غير صالح",

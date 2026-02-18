@@ -1,0 +1,72 @@
+# Customer: Theme switching — toggle between Light, Dark, and System themes.
+# Tests the theme toggle in Profile screen and visual changes.
+# Run: maestro test .maestro/flows/customer_theme_switch_flow.yaml
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_theme_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 25000
+
+# Navigate to Profile
+- tapOn: "Profile|פרופיל"
+- extendedWaitUntil:
+    visible: "My Profile|הפרופיל שלי"
+    timeout: 12000
+- takeScreenshot: customer_theme_02_profile
+
+# Scroll to appearance section
+- scrollUntilVisible:
+    element: "Appearance|מראה"
+    direction: DOWN
+    timeout: 5000
+
+# --- Assert theme section visible ---
+- assertVisible: "Appearance|מראה"
+- takeScreenshot: customer_theme_03_appearance_section
+
+# --- Switch to Dark theme ---
+- runFlow:
+    when:
+      visible: "Dark|כהה"
+    commands:
+      - tapOn: "Dark|כהה"
+      - takeScreenshot: customer_theme_04_dark_mode
+
+# --- Switch to Light theme ---
+- runFlow:
+    when:
+      visible: "Light|בהיר"
+    commands:
+      - tapOn: "Light|בהיר"
+      - takeScreenshot: customer_theme_05_light_mode
+
+# --- Switch to System theme ---
+- runFlow:
+    when:
+      visible: "System|מערכת"
+    commands:
+      - tapOn: "System|מערכת"
+      - takeScreenshot: customer_theme_06_system_mode
+
+# --- Navigate back to Home and verify theme applies ---
+- tapOn: "Home|ראשי"
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 10000
+- takeScreenshot: customer_theme_07_home_with_theme

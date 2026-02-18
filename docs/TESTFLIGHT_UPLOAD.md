@@ -80,15 +80,32 @@ cd apps/admin_app      && flutter build ipa $DART_DEFINES
 
 ---
 
-## העלאה משורת הפקודה (xcrun altool)
-
-אם יש תעודת Distribution והפרופילים מוכנים, ניתן להעלות ב-CLI:
+## העלאה ישירה ל-TestFlight (סקריפט)
 
 ```bash
-# יצירת IPA ידנית מ-archive (אם flutter build ipa נכשל):
-# Xcode → Product → Archive → Window → Organizer → Distribute App → Export
+# אופציה 1: Apple ID + סיסמה ייעודית (משתנה סביבה)
+export APPLE_ID=your_email@example.com
+export APPLE_APP_SPECIFIC_PASSWORD=xxxx-xxxx-xxxx-xxxx
+./scripts/upload_customer_to_testflight.sh
 
-xcrun altool --upload-app -f apps/customer_app/build/ios/ipa/*.ipa -t ios \
+# אופציה 2: Apple ID + סיסמה ב-Keychain (שם רשומה: AC_PASSWORD)
+# צור App-Specific Password ב-[appleid.apple.com](https://appleid.apple.com) ושמור ב-Keychain Access בשם AC_PASSWORD
+export APPLE_ID=your_email@example.com
+./scripts/upload_customer_to_testflight.sh
+
+# אופציה 3: API Key מ-App Store Connect (Users and Access → Keys)
+# שים את קובץ ה-.p8 ב־~/.appstoreconnect/private_keys/
+export APPLE_API_KEY_ID=XXXXXXXXXX
+export APPLE_API_ISSUER_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+./scripts/upload_customer_to_testflight.sh
+```
+
+דרוש: IPA קיים (הרץ קודם `./scripts/build_customer_for_stores.sh`).
+
+## העלאה ידנית (xcrun altool)
+
+```bash
+xcrun altool --upload-app --type ios -f apps/customer_app/build/ios/ipa/customer_app.ipa \
   -u YOUR_APPLE_ID -p @keychain:AC_PASSWORD
 ```
 
@@ -96,7 +113,27 @@ xcrun altool --upload-app -f apps/customer_app/build/ios/ipa/*.ipa -t ios \
 
 ---
 
+## Compliance (Export / Encryption)
+
+לכל האפליקציות: **Export Compliance** = שימוש רק ב־HTTPS (סטנדרטי), פטור מתיעוד. ב־Info.plist נוסף `ITSAppUsesNonExemptEncryption = false`. פרטים מלאים: [IOS_COMPLIANCE.md](IOS_COMPLIANCE.md).
+
+## אם יצוא IPA נכשל (No signing certificate "iOS Distribution")
+
+אם `flutter build ipa` יוצר Archive אבל נכשל ביצוא IPA בגלל "No Accounts" / "No signing certificate iOS Distribution":
+
+1. **לא צריך לבנות IPA שוב** – השתמש ב-Archive שכבר נוצר.
+2. פתח את ה-Archive ב-Xcode:
+   ```bash
+   open apps/customer_app/build/ios/archive/Runner.xcarchive
+   ```
+3. ב-Organizer: בחר את ה-Archive → **Distribute App** → **App Store Connect** → **Upload**.
+4. Xcode יבקש התחברות Apple ID (אם עדיין לא) ויכול לנהל חתימה אוטומטית – אחרי ההעלאה ה-IPA לא נדרש.
+
+כך אפשר להעלות ל-TestFlight בלי תעודת Distribution מוכנה מראש (Xcode מטפל בחתימה בהעלאה).
+
+---
+
 ## אזהרות נוכחיות
 
 - **App Icon / Launch Image:** כרגע מוגדר placeholder. החלף ב-`ios/Runner/Assets.xcassets`.
-- **חסר תעודת Distribution:** ההרצה הנוכחית יצרה Archives אך לא IPAs – יש להשלים את תצורת Apple Developer.
+- **חסר תעודת Distribution:** אם `flutter build ipa` נכשל ביצוא IPA – השתמש ב-Archive והעלה דרך Xcode Organizer (ראה "אם יצוא IPA נכשל" למעלה).

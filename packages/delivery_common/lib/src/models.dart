@@ -1,5 +1,19 @@
 /// Shared data models for Delivery platform (Supabase tables)
 
+import 'strings.dart';
+
+/// Formats a price with the currency symbol from translations.
+/// Israeli standard: whole numbers show without decimals (29 ₪),
+/// fractional prices show 2 decimals (29.90 ₪).
+String formatPrice(num amount) {
+  final _t = globalTranslationService;
+  final n = amount.toDouble();
+  final formatted = n == n.roundToDouble()
+      ? n.toStringAsFixed(0)
+      : n.toStringAsFixed(2);
+  return '$formatted ${_t.tr("common.shekel")}';
+}
+
 // Safe parsing: avoid "type 'Null' isn't subtype of type 'String'" when DB returns null
 String? _str(Map<String, dynamic> j, String key) {
   final v = j[key];
@@ -27,16 +41,20 @@ class Profile {
   final String? fullName;
   final String? avatarUrl;
   final String role;
+  final String? phone;
+  final String? referralCode;
   Profile(
-      {required this.id, this.fullName, this.avatarUrl, required this.role});
+      {required this.id, this.fullName, this.avatarUrl, required this.role, this.phone, this.referralCode});
   factory Profile.fromJson(Map<String, dynamic> j) => Profile(
         id: _str(j, 'id') ?? '',
         fullName: _str(j, 'full_name'),
         avatarUrl: _str(j, 'avatar_url'),
         role: _str(j, 'role') ?? 'customer',
+        phone: _str(j, 'phone'),
+        referralCode: _str(j, 'referral_code'),
       );
   Map<String, dynamic> toJson() =>
-      {'id': id, 'full_name': fullName, 'avatar_url': avatarUrl, 'role': role};
+      {'id': id, 'full_name': fullName, 'avatar_url': avatarUrl, 'role': role, 'phone': phone, 'referral_code': referralCode};
 }
 
 class Restaurant {
@@ -49,6 +67,16 @@ class Restaurant {
   final String? partnerId;
   final int? prepSpeedMinutes;
   final double? deliveryRadiusKm;
+  final double? rating;
+  final int? reviewCount;
+  final String? imageUrl;
+  final String? category;
+  /// Opening hours schedule. Key = day of week ("0"=Sun.."6"=Sat),
+  /// value = {"open":"HH:MM","close":"HH:MM"}. Null key = closed that day.
+  final Map<String, Map<String, String>>? openingHours;
+  /// Minimum order amount in ILS (null = no minimum).
+  final double? minOrder;
+
   Restaurant({
     required this.id,
     required this.name,
@@ -59,18 +87,68 @@ class Restaurant {
     this.partnerId,
     this.prepSpeedMinutes,
     this.deliveryRadiusKm,
+    this.rating,
+    this.reviewCount,
+    this.imageUrl,
+    this.category,
+    this.openingHours,
+    this.minOrder,
   });
-  factory Restaurant.fromJson(Map<String, dynamic> j) => Restaurant(
-        id: _str(j, 'id') ?? '',
-        name: _str(j, 'name') ?? '',
-        lat: _num(j, 'lat'),
-        lng: _num(j, 'lng'),
-        address: _str(j, 'address'),
-        isOpen: j['is_open'] as bool? ?? false,
-        partnerId: _str(j, 'partner_id'),
-        prepSpeedMinutes: _int(j, 'prep_speed_minutes'),
-        deliveryRadiusKm: _num(j, 'delivery_radius_km'),
-      );
+
+  /// Whether the restaurant is open right now (hours + manual override).
+  bool get isCurrentlyOpen {
+    if (!isOpen) return false;
+    if (openingHours == null || openingHours!.isEmpty) return isOpen;
+    final now = DateTime.now();
+    // DateTime.weekday: 1=Mon..7=Sun. DB uses 0=Sun..6=Sat.
+    final dbDay = now.weekday == 7 ? '0' : '${now.weekday}';
+    final daySchedule = openingHours![dbDay];
+    if (daySchedule == null) return false;
+    final openTime = daySchedule['open'];
+    final closeTime = daySchedule['close'];
+    if (openTime == null || closeTime == null) return false;
+    final nowTime =
+        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    return nowTime.compareTo(openTime) >= 0 &&
+        nowTime.compareTo(closeTime) <= 0;
+  }
+
+  static final _timeFormat = RegExp(r'^\d{2}:\d{2}$');
+
+  factory Restaurant.fromJson(Map<String, dynamic> j) {
+    Map<String, Map<String, String>>? hours;
+    if (j['opening_hours'] != null && j['opening_hours'] is Map) {
+      hours = {};
+      (j['opening_hours'] as Map).forEach((k, v) {
+        if (v is Map) {
+          final open = v['open']?.toString() ?? '';
+          final close = v['close']?.toString() ?? '';
+          // Only include valid HH:MM entries
+          if (_timeFormat.hasMatch(open) && _timeFormat.hasMatch(close)) {
+            hours![k.toString()] = {'open': open, 'close': close};
+          }
+        }
+      });
+    }
+    return Restaurant(
+      id: _str(j, 'id') ?? '',
+      name: _str(j, 'name') ?? '',
+      lat: _num(j, 'lat'),
+      lng: _num(j, 'lng'),
+      address: _str(j, 'address'),
+      isOpen: j['is_open'] as bool? ?? false,
+      partnerId: _str(j, 'partner_id'),
+      prepSpeedMinutes: _int(j, 'prep_speed_minutes'),
+      deliveryRadiusKm: _num(j, 'delivery_radius_km'),
+      rating: _num(j, 'rating'),
+      reviewCount: _int(j, 'review_count'),
+      imageUrl: _str(j, 'image_url'),
+      category: _str(j, 'category'),
+      openingHours: hours,
+      minOrder: _num(j, 'min_order'),
+    );
+  }
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
@@ -81,6 +159,12 @@ class Restaurant {
         if (partnerId != null) 'partner_id': partnerId,
         'prep_speed_minutes': prepSpeedMinutes,
         'delivery_radius_km': deliveryRadiusKm,
+        'rating': rating,
+        'review_count': reviewCount,
+        'image_url': imageUrl,
+        if (category != null) 'category': category,
+        if (openingHours != null) 'opening_hours': openingHours,
+        if (minOrder != null) 'min_order': minOrder,
       };
 }
 
@@ -189,7 +273,7 @@ class SelectedModifier {
         price: _num(j, 'price') ?? 0,
       );
   Map<String, dynamic> toJson() =>
-      {'groupId': groupId, 'optionId': optionId, 'name': name, 'price': price};
+      {'group_id': groupId, 'option_id': optionId, 'name': name, 'price': price};
 }
 
 /// Order item modifiers snapshot (selected options)
@@ -226,7 +310,7 @@ String formatOrderItemModifiersForDisplay(Map<String, dynamic>? modifiers) {
   if (oim.selected.isEmpty) return '';
   return oim.selected
       .map((s) =>
-          s.name + (s.price > 0 ? ' +${s.price.toStringAsFixed(0)} ₪' : ''))
+          s.name + (s.price > 0 ? ' +${formatPrice(s.price)}' : ''))
       .join(', ');
 }
 
@@ -295,8 +379,49 @@ const orderStatusFlow = [
   'PREPARING',
   'READY_FOR_PICKUP',
   'OUT_FOR_DELIVERY',
-  'DELIVERED'
+  'DELIVERED',
+  'CANCELLED',
 ];
+
+/// Forward-only delivery status flow (excluding terminal REJECTED/CANCELLED).
+const deliveryStatusFlow = [
+  'CREATED',
+  'CONFIRMED',
+  'PREPARING',
+  'READY_FOR_PICKUP',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+];
+
+/// Pickup status flow (no OUT_FOR_DELIVERY step).
+const pickupStatusFlow = [
+  'CREATED',
+  'CONFIRMED',
+  'PREPARING',
+  'READY_FOR_PICKUP',
+  'DELIVERED',
+];
+
+/// Terminal states that cannot transition further.
+const terminalStatuses = {'DELIVERED', 'REJECTED', 'CANCELLED'};
+
+/// Returns valid next statuses from a given status.
+Set<String> validNextStatuses(String current) {
+  if (terminalStatuses.contains(current)) return {};
+  final idx = deliveryStatusFlow.indexOf(current);
+  if (idx < 0) return {'CANCELLED'};
+  final next = <String>{};
+  if (idx + 1 < deliveryStatusFlow.length) {
+    next.add(deliveryStatusFlow[idx + 1]);
+  }
+  // REJECTED only from CREATED
+  if (current == 'CREATED') {
+    next.add('REJECTED');
+  }
+  // CANCELLED allowed from any non-terminal state
+  next.add('CANCELLED');
+  return next;
+}
 
 class Order {
   final String id;
@@ -313,6 +438,8 @@ class Order {
   final int? etaMinutes;
   final int? prepMinutes; // Partner-selected prep time when approving (5–60)
   final String? paymentStatus;
+  final String? paymentMethod; // 'cash' | 'credit_card'
+  final String? orderType; // 'delivery' | 'pickup'
   final String? invoiceRef;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -334,6 +461,8 @@ class Order {
     this.etaMinutes,
     this.prepMinutes,
     this.paymentStatus,
+    this.paymentMethod,
+    this.orderType,
     this.invoiceRef,
     this.createdAt,
     this.updatedAt,
@@ -358,6 +487,8 @@ class Order {
       etaMinutes: _int(j, 'eta_minutes'),
       prepMinutes: _int(j, 'prep_minutes'),
       paymentStatus: _str(j, 'payment_status'),
+      paymentMethod: _str(j, 'payment_method'),
+      orderType: _str(j, 'order_type'),
       invoiceRef: _str(j, 'invoice_ref'),
       createdAt: _dateTime(j, 'created_at'),
       updatedAt: _dateTime(j, 'updated_at'),
@@ -406,7 +537,7 @@ class OrderItem {
         id: _str(j, 'id') ?? '',
         orderId: _str(j, 'order_id') ?? '',
         menuItemId: _str(j, 'menu_item_id') ?? '',
-        quantity: _int(j, 'quantity') ?? 0,
+        quantity: _int(j, 'quantity') ?? 1,
         priceSnapshot: _num(j, 'price_snapshot') ?? 0,
         modifiers: j['modifiers'] != null
             ? Map<String, dynamic>.from(j['modifiers'] as Map)
@@ -528,6 +659,42 @@ class PromoCode {
         'valid_until': validUntil?.toUtc().toIso8601String(),
         'usage_limit': usageLimit,
         'created_at': createdAt?.toUtc().toIso8601String(),
+      };
+}
+
+/// Order review (customer rating + comment after delivery)
+class OrderReview {
+  final String id;
+  final String orderId;
+  final String customerId;
+  final String restaurantId;
+  final int rating;
+  final String? comment;
+  final DateTime? createdAt;
+  OrderReview({
+    required this.id,
+    required this.orderId,
+    required this.customerId,
+    required this.restaurantId,
+    required this.rating,
+    this.comment,
+    this.createdAt,
+  });
+  factory OrderReview.fromJson(Map<String, dynamic> j) => OrderReview(
+        id: _str(j, 'id') ?? '',
+        orderId: _str(j, 'order_id') ?? '',
+        customerId: _str(j, 'customer_id') ?? '',
+        restaurantId: _str(j, 'restaurant_id') ?? '',
+        rating: _int(j, 'rating') ?? 0,
+        comment: _str(j, 'comment'),
+        createdAt: _dateTime(j, 'created_at'),
+      );
+  Map<String, dynamic> toJson() => {
+        'order_id': orderId,
+        'customer_id': customerId,
+        'restaurant_id': restaurantId,
+        'rating': rating,
+        if (comment != null) 'comment': comment,
       };
 }
 

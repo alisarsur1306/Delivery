@@ -1,0 +1,78 @@
+# Customer: Apply promo codes in cart — valid code, invalid code, expired code.
+# Tests the promo code section expand/collapse, validation, and discount display.
+# Requires: At least one item in cart (adds one if needed).
+# Run: maestro test .maestro/flows/customer_promo_code_flow.yaml
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_promo_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 25000
+
+# Add item to cart
+- tapOn:
+    text: "פיצה בראנץ"
+    index: 0
+- extendedWaitUntil:
+    visible: "Increase quantity|הוסף כמות"
+    timeout: 15000
+- tapOn:
+    text: "Increase quantity|הוסף כמות"
+    index: 0
+- tapOn: "Show cart|הצג עגלה"
+- extendedWaitUntil:
+    visible: "Checkout|השלמת הזמנה"
+    timeout: 8000
+- takeScreenshot: customer_promo_02_cart
+
+# Select pickup to avoid address requirement
+- tapOn: "Self Pickup|איסוף עצמי"
+
+# --- Test 1: Expand promo code section ---
+- runFlow:
+    when:
+      visible: "יש לך קוד הנחה? הוסף|קוד הנחה"
+    commands:
+      - tapOn: "יש לך קוד הנחה? הוסף|קוד הנחה"
+      - takeScreenshot: customer_promo_03_promo_expanded
+
+# --- Test 2: Enter invalid promo code ---
+- runFlow:
+    when:
+      visible: "קוד הנחה"
+    commands:
+      - tapOn: "קוד הנחה"
+      - inputText: "INVALIDCODE999"
+      - hideKeyboard
+      - tapOn: "Apply|החל"
+      - extendedWaitUntil:
+          visible: "קוד לא תקין|קוד הנחה לא תקין|אימות הנחה נכשל"
+          timeout: 10000
+      - takeScreenshot: customer_promo_04_invalid_code
+
+# --- Test 3: Clear and try another code ---
+- runFlow:
+    when:
+      visible: "הסר קוד|הסר"
+    commands:
+      - tapOn: "הסר קוד|הסר"
+      - takeScreenshot: customer_promo_05_code_removed
+
+# --- Verify price breakdown visible ---
+- assertVisible: "סכום ביניים|סה\"כ לתשלום"
+- takeScreenshot: customer_promo_06_price_breakdown

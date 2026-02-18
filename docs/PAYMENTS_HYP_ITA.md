@@ -1,6 +1,6 @@
 # תשלומים (Hyp) וחשבוניות (ITA) – מסגרת ותיעוד
 
-מסמך זה מתאר את הזרימה והחוזים לאינטגרציית Hyp ולעמידה ברפורמת חשבוניות (ITA). **אין לממש תשלום מלא ללא פרטי Hyp (מפתחות, סביבה)**. כל לוגיקה פיננסית וטיפול בכרטיסים – רק ב-Backend/Edge Functions.
+מסמך זה מתאר את הזרימה והחוזים לאינטגרציית Hyp ולעמידה ברפורמת חשבוניות (ITA). **אין לממש תשלום מלא ללא פרטי Hyp (מפתחות, סביבה)**. כל לוגיקה פיננסית וטיפול בכרטיסים – רק ב־Edge Functions (צד שרת; בפרוד אין שרת Backend נפרד).
 
 ---
 
@@ -9,7 +9,7 @@
 ### 1.1 Sign Request (יצירת בקשת תשלום)
 
 - **מטרה**: לבנות payload מאובטח ולקבל URL (או טוקן) לדף תשלום מאובטח (Hosted Page) של Hyp.
-- **מיקום**: Edge Function או שירות Backend (לא ב-Flutter).
+- **מיקום**: Edge Function (לא ב-Flutter).
 - **קלט (מהאפליקציה)**: `amount`, `orderId`, `customerId` (מאומת מול JWT).
 - **פלט**: `{ "paymentUrl": "https://...", "transactionToken": "..." }` (או שדות דומים לפי API של Hyp).
 - **הערה**: החתימה והקריאה ל-API של Hyp מתבצעות רק בצד שרת; ה-client מקבל רק URL לפתיחה.
@@ -26,10 +26,10 @@
 - **פעולה**: עדכון `orders.payment_status` ל-`paid`, ובהתאם עדכון `orders.invoice_ref` (מזהה חשבונית/מספר הקצאה – ראה ITA).
 - **אימות**: חובה לאמת חתימה/מקור הבקשה (Hyp webhook secret וכו').
 
-### 1.4 Backend Verification (אימות סופי)
+### 1.4 אימות סופי (צד שרת)
 
-- **מטרה**: לפני שחרור ההזמנה (למשל מעבר ל-CONFIRMED או הפעלת משלוח), שירות ה-Backend קורא ל-API של Hyp לאימות סופי של העסקה.
-- **מיקום**: Edge Function או Backend בלבד.
+- **מטרה**: לפני שחרור ההזמנה (למשל מעבר ל-CONFIRMED או הפעלת משלוח), Edge Function קורא ל-API של Hyp לאימות סופי של העסקה.
+- **מיקום**: Edge Function בלבד.
 - **תוצאה**: רק לאחר אימות מוצלח – עדכון סטטוס הזמנה; לא להסתמך רק על Redirect ללא אימות שרת.
 
 ---
@@ -45,6 +45,21 @@
 | (לוגיקה פנימית) | שלב 4 | orderId לאחר Redirect | קריאה ל-Hyp API + עדכון הזמנה |
 
 - **אין** להעביר מספר כרטיס, CVV או פרטים רגישים מכל client ל-Edge Function; רק מזהה הזמנה, סכום ומזהה משתמש.
+
+### משתני סביבה ל־sign-payment-request (Hyp)
+
+כדי שהפונקציה תחזיר דף תשלום אמיתי של Hyp (במקום placeholder), הגדר ב-Supabase Dashboard → Edge Functions → Secrets:
+
+| משתנה | תיאור |
+|--------|--------|
+| `HYP_API_URL` | כתובת בסיס של Hyp (למשל `https://cgmpiuat.creditguard.co.il` ל-UAT) |
+| `HYP_USER` | שם משתמש ל-API |
+| `HYP_PASSWORD` | סיסמת API |
+| `HYP_TERMINAL_NUMBER` | מספר טרמינל |
+| `HYP_MID` | מזהה סוחר (mid) |
+| `HYP_REDIRECT_BASE_URL` | (אופציונלי) בסיס ל-URLs של success/error/cancel (ברירת מחדל: `https://delivery.example.com`) |
+
+הפונקציה שולחת ל-Hyp בקשת `doDeal` עם `validation=TxnSetup` ומחזירה את `mpiHostedPageUrl` מהתשובה. ראה [Hyp Payment Page Integration](https://developers.hyp.co.il/payment-page-integration).
 
 ---
 
@@ -69,5 +84,5 @@
 
 ## 4. סיכום
 
-- **Hyp**: ארבעה שלבים מתועדים (Sign Request → Redirection → Success Redirect/Webhook → Backend Verification); חוזי Edge Functions מוגדרים; מימוש מלא רק עם פרטי Hyp.
-- **ITA**: תיעוד סף מספר הקצאה ו-`invoice_ref`; לוגיקת חשבוניות רק ב-Backend.
+- **Hyp**: ארבעה שלבים מתועדים (Sign Request → Redirection → Success Redirect/Webhook → אימות צד שרת); חוזי Edge Functions מוגדרים; מימוש מלא רק עם פרטי Hyp.
+- **ITA**: תיעוד סף מספר הקצאה ו-`invoice_ref`; לוגיקת חשבוניות רק ב־Edge Functions.

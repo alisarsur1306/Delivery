@@ -1,0 +1,7 @@
+# פתיחת אפליקציית מסעדה (Partner) + צילום מסך
+# Android: -e APP_ID_PARTNER=com.delivery.partner_app
+# iOS: com.delivery.partnerApp (default for simulator)
+appId: com.delivery.partnerApp
+---
+- launchApp
+- takeScreenshot: partner_app_launch

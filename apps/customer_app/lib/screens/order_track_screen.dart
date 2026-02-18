@@ -598,7 +598,7 @@ class _OrderProgressCircle extends StatelessWidget {
                 for (var i = 0; i < steps.length; i++) ...[
                   if (i > 0)
                     Container(
-                      width: 20,
+                      width: 24,
                       height: 2,
                       color: i <= currentIdx
                           ? scheme.primary
@@ -636,7 +636,7 @@ class _StepDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final size = isCurrent ? 32.0 : 24.0;
+    final size = isCurrent ? 40.0 : 32.0;
     return Semantics(
       label: '$label ${isDone ? _t.tr('customer.orderTrack.stepCompleted') : _t.tr('customer.orderTrack.stepPending')}',
       child: AnimatedContainer(
@@ -653,7 +653,7 @@ class _StepDot extends StatelessWidget {
         ),
         child: Icon(
           isDone ? Icons.check : icon,
-          size: isCurrent ? 16 : 12,
+          size: isCurrent ? 20 : 14,
           color: isDone ? scheme.onPrimary : scheme.outlineVariant,
         ),
       ),

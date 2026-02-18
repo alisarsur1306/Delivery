@@ -1,0 +1,66 @@
+# Customer: login → Profile → Saved addresses section + Accessibility statement.
+# Covers profile screen, "Saved Addresses|כתובות שמורות", and accessibility link.
+# Run: maestro test .maestro/flows/customer_profile_saved_addresses_flow.yaml
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_profile_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 25000
+- takeScreenshot: customer_profile_02_home
+
+# Go to Profile (4th tab; use point - iOS nav semantics)
+- waitForAnimationToEnd:
+    timeout: 1000
+- tapOn:
+    point: "87%, 92%"
+- extendedWaitUntil:
+    visible: "My Profile|הפרופיל שלי"
+    timeout: 12000
+- takeScreenshot: customer_profile_03_profile
+
+# Assert saved addresses section (label or empty state)
+- runFlow:
+    when:
+      visible: "Saved Addresses|כתובות שמורות"
+    commands:
+      - assertVisible: "Saved Addresses|כתובות שמורות"
+      - takeScreenshot: customer_profile_04_saved_addresses
+- runFlow:
+    when:
+      visible: "אין כתובות שמורות"
+    commands:
+      - assertVisible: "אין כתובות שמורות"
+      - takeScreenshot: customer_profile_04_saved_addresses_empty
+
+# Open Accessibility statement (link is on Rewards/Loyalty screen) – 3rd tab
+- tapOn:
+    point: "62%, 92%"
+- extendedWaitUntil:
+    visible: "Rewards & Loyalty|הנאות ונאמנות"
+    timeout: 12000
+- runFlow:
+    when:
+      visible: "Accessibility Statement|הצהרת נגישות"
+    commands:
+      - tapOn: "Accessibility Statement|הצהרת נגישות"
+      - extendedWaitUntil:
+          visible: "Contact|יצירת קשר"
+          timeout: 10000
+      - takeScreenshot: customer_profile_05_accessibility
+      - back

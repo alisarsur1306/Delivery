@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:delivery_common/delivery_common.dart';
 
 /// Calls Backend POST /api/eta/pre-checkout with JWT. Returns null on failure or if backend not configured.
@@ -29,7 +30,8 @@ Future<({int etaMinutes, double deliveryFee})?> fetchPreCheckoutEtaFromBackend({
     final deliveryFee = (data['deliveryFee'] as num?)?.toDouble();
     if (etaMinutes == null || deliveryFee == null) return null;
     return (etaMinutes: etaMinutes, deliveryFee: deliveryFee);
-  } catch (_) {
+  } catch (e) {
+    debugPrint('BackendClient preCheckoutEta error: $e');
     return null;
   }
 }

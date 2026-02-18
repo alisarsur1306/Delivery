@@ -1,0 +1,80 @@
+# Customer: Search restaurants + category filtering on home screen.
+# Tests search bar, category chips, no-results state, and filter clearing.
+# Run: maestro test .maestro/flows/customer_search_filter_flow.yaml
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_search_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 25000
+- takeScreenshot: customer_search_02_home
+
+# --- Test 1: Search by restaurant name ---
+- tapOn: "Search restaurants|חיפוש מסעדות"
+- inputText: "פיצה"
+- takeScreenshot: customer_search_03_search_pizza
+# Clear search
+- eraseText: 10
+- hideKeyboard
+- takeScreenshot: customer_search_04_search_cleared
+
+# --- Test 2: Search with no results ---
+- tapOn: "Search restaurants|חיפוש מסעדות"
+- inputText: "xyznoexist123"
+- takeScreenshot: customer_search_05_no_results
+# Verify empty state
+- runFlow:
+    when:
+      visible: "No restaurants found|לא נמצאו מסעדות"
+    commands:
+      - assertVisible: "No restaurants found|לא נמצאו מסעדות"
+- eraseText: 20
+- hideKeyboard
+
+# --- Test 3: Category filter chips ---
+# Tap Pizza category
+- runFlow:
+    when:
+      visible: "פיצה"
+    commands:
+      - tapOn: "פיצה"
+      - takeScreenshot: customer_search_06_category_pizza
+
+# Tap Burgers category
+- runFlow:
+    when:
+      visible: "המבורגרים"
+    commands:
+      - tapOn: "המבורגרים"
+      - takeScreenshot: customer_search_07_category_burgers
+
+# Tap Asian category
+- runFlow:
+    when:
+      visible: "אסיאתי"
+    commands:
+      - tapOn: "אסיאתי"
+      - takeScreenshot: customer_search_08_category_asian
+
+# Return to All
+- runFlow:
+    when:
+      visible: "הכל"
+    commands:
+      - tapOn: "הכל"
+      - takeScreenshot: customer_search_09_category_all

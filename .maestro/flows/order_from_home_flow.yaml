@@ -1,0 +1,44 @@
+# בדיקה מהדף הבית עד סיום הזמנה (ללא כניסה)
+# דורש: משתמש כבר מחובר (הרץ קודם את full_order_flow או התחבר ידנית).
+# מתאים ל-Web כשמשתמש כבר מחובר באותו דפדפן.
+url: http://localhost:8080
+---
+- launchApp
+- takeScreenshot: 01_launch
+
+- extendedWaitUntil:
+    visible: "Delivery"
+    timeout: 15000
+- takeScreenshot: 02_home
+
+# בחירת מסעדה ראשונה
+- tapOn:
+    text: "דק׳"
+    index: 0
+- extendedWaitUntil:
+    visible: "הצג עגלה"
+    timeout: 10000
+- takeScreenshot: 03_menu
+
+# הוספת מנה
+- tapOn:
+    text: "הוסף כמות"
+    index: 0
+- extendedWaitUntil:
+    visible: "הצג עגלה"
+    timeout: 3000
+- tapOn: "הצג עגלה"
+- takeScreenshot: 04_cart
+
+# השלמת הזמנה
+- assertVisible: "השלמת הזמנה"
+- tapOn: "איסוף עצמי"
+- tapOn: "הזמן עכשיו"
+- extendedWaitUntil:
+    visible: "לאשר הזמנה?"
+    timeout: 5000
+- tapOn: "הזמן"
+- extendedWaitUntil:
+    visible: "ההזמנה נשלחה בהצלחה!"
+    timeout: 15000
+- takeScreenshot: 05_order_success

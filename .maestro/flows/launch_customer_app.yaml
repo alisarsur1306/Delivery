@@ -1,0 +1,6 @@
+# Minimal flow: launch Customer App and take screenshot
+# Android: com.delivery.customer_app
+appId: com.delivery.customerApp
+---
+- launchApp
+- takeScreenshot: customer_app_launch

@@ -1,0 +1,7 @@
+# פתיחת אפליקציית מנהל (Admin) + צילום מסך
+# Android: maestro test .maestro/flows/launch_admin_app.yaml
+# iOS: שנה appId ל־com.delivery.adminApp והרץ על סימולטור
+appId: com.delivery.adminApp
+---
+- launchApp
+- takeScreenshot: admin_app_launch

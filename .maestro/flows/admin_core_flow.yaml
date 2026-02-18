@@ -1,0 +1,60 @@
+# Admin app core smoke: login + navigation to key management screens.
+appId: com.delivery.adminApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: admin_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.admin@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoAdmin123!"
+- hideKeyboard
+- tapOn: "התחבר|Sign In"
+- extendedWaitUntil:
+    visible: "לוח בקרה|Dashboard"
+    timeout: 25000
+- takeScreenshot: admin_02_dashboard
+
+# Users
+- tapOn: "משתמשים|Users"
+- extendedWaitUntil:
+    visible: "חיפוש לפי שם או מזהה"
+    timeout: 12000
+- takeScreenshot: admin_03_users
+- back
+
+# Orders
+- tapOn: "כל המשלוחים"
+- extendedWaitUntil:
+    visible: "סינון לפי סטטוס"
+    timeout: 12000
+- takeScreenshot: admin_04_orders
+- back
+
+# Restaurants
+- tapOn: "מסעדות"
+- extendedWaitUntil:
+    visible: "מסעדות"
+    timeout: 12000
+- takeScreenshot: admin_05_restaurants
+- back
+
+# Promo codes
+- tapOn: "קופונים"
+- extendedWaitUntil:
+    visible: "קודי הנחה"
+    timeout: 12000
+- takeScreenshot: admin_06_promos
+- back
+
+# Disputes
+- tapOn: "תלונות"
+- extendedWaitUntil:
+    visible: "סינון לפי סוג"
+    timeout: 12000
+- takeScreenshot: admin_07_disputes

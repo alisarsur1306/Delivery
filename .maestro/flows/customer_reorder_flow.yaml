@@ -1,0 +1,71 @@
+# Customer: Reorder from order history — tap "Reorder" on a past order.
+# Tests the reorder button, confirmation dialog, and cart population.
+# Requires: At least one completed order for the demo customer.
+# Run: maestro test .maestro/flows/customer_reorder_flow.yaml
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_reorder_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 25000
+
+# Navigate to Orders
+- tapOn: "Orders|הזמנות"
+- extendedWaitUntil:
+    visible: "My Orders|ההזמנות שלי"
+    timeout: 12000
+- takeScreenshot: customer_reorder_02_orders
+
+# Switch to History tab (completed orders)
+- runFlow:
+    when:
+      visible: "History|היסטוריה"
+    commands:
+      - tapOn: "History|היסטוריה"
+      - extendedWaitUntil:
+          visible: "My Orders|ההזמנות שלי"
+          timeout: 8000
+      - takeScreenshot: customer_reorder_03_history
+
+# --- Look for reorder button ---
+- runFlow:
+    when:
+      visible: "Reorder|הזמן שוב"
+    commands:
+      - tapOn:
+          text: "Reorder|הזמן שוב"
+          index: 0
+      # Confirm reorder dialog
+      - extendedWaitUntil:
+          visible: "הזמנה חוזרת|העגלה תאופס"
+          timeout: 5000
+      - takeScreenshot: customer_reorder_04_confirm_dialog
+      # Confirm
+      - tapOn: "Confirm|אישור"
+      - extendedWaitUntil:
+          visible: "Show cart|הצג עגלה|Checkout|השלמת הזמנה"
+          timeout: 10000
+      - takeScreenshot: customer_reorder_05_cart_populated
+
+# --- If no history, verify empty state ---
+- runFlow:
+    when:
+      visible: "No history|אין היסטוריה"
+    commands:
+      - assertVisible: "No history|אין היסטוריה"
+      - takeScreenshot: customer_reorder_04_no_history

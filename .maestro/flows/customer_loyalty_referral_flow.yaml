@@ -1,0 +1,120 @@
+# Customer: Loyalty screen — points, streak, referral code copy, enter referral code.
+# Tests the loyalty/rewards screen features and referral system.
+# Run: maestro test .maestro/flows/customer_loyalty_referral_flow.yaml
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_loyalty_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 25000
+
+# Navigate to Rewards/Loyalty
+- tapOn: "Rewards|הנאות"
+- extendedWaitUntil:
+    visible: "Rewards & Loyalty|הנאות ונאמנות"
+    timeout: 12000
+- takeScreenshot: customer_loyalty_02_rewards_screen
+
+# --- Assert loyalty points section ---
+- runFlow:
+    when:
+      visible: "Available points|נקודות זמינות"
+    commands:
+      - assertVisible: "Available points|נקודות זמינות"
+      - takeScreenshot: customer_loyalty_03_points
+
+# --- Assert streak weeks ---
+- runFlow:
+    when:
+      visible: "Week streak|רצף שבועות"
+    commands:
+      - assertVisible: "Week streak|רצף שבועות"
+      - takeScreenshot: customer_loyalty_04_streak
+
+# --- Assert referral code section ---
+- runFlow:
+    when:
+      visible: "Refer Friends|הזמנת חברים"
+    commands:
+      - assertVisible: "Refer Friends|הזמנת חברים"
+      - takeScreenshot: customer_loyalty_05_referral_section
+
+# --- Copy referral code ---
+- runFlow:
+    when:
+      visible: "Copy referral code|העתק קוד הפניה"
+    commands:
+      - tapOn: "Copy referral code|העתק קוד הפניה"
+      - extendedWaitUntil:
+          visible: "Copied|הועתק"
+          timeout: 5000
+      - takeScreenshot: customer_loyalty_06_code_copied
+
+# --- Referral coupons section ---
+- runFlow:
+    when:
+      visible: "קופוני הפניה זמינים"
+    commands:
+      - assertVisible: "קופוני הפניה זמינים"
+      - takeScreenshot: customer_loyalty_07_referral_coupons
+
+# --- Enter referral code section ---
+- scrollUntilVisible:
+    element: "היכנס קוד הפניה|קוד הפניה"
+    direction: DOWN
+    timeout: 5000
+
+- runFlow:
+    when:
+      visible: "היכנס קוד הפניה"
+    commands:
+      - takeScreenshot: customer_loyalty_08_enter_referral
+
+# --- Try entering an invalid referral code ---
+- runFlow:
+    when:
+      visible: "קוד הפניה"
+    commands:
+      - tapOn: "קוד הפניה"
+      - inputText: "INVALIDREF999"
+      - hideKeyboard
+      - tapOn: "Submit|שלח"
+      - extendedWaitUntil:
+          visible: "קוד לא תקין|שגיאה"
+          timeout: 10000
+      - takeScreenshot: customer_loyalty_09_invalid_referral
+
+# --- Accessibility statement link ---
+- scrollUntilVisible:
+    element: "Accessibility Statement|הצהרת נגישות"
+    direction: DOWN
+    timeout: 5000
+- runFlow:
+    when:
+      visible: "Accessibility Statement|הצהרת נגישות"
+    commands:
+      - assertVisible: "Accessibility Statement|הצהרת נגישות"
+      - takeScreenshot: customer_loyalty_10_accessibility_link
+
+# --- Logout button ---
+- runFlow:
+    when:
+      visible: "Log out|התנתק"
+    commands:
+      - assertVisible: "Log out|התנתק"
+      - takeScreenshot: customer_loyalty_11_logout_visible

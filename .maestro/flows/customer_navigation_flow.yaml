@@ -1,0 +1,51 @@
+# Customer app smoke: login + core navigation tabs (Orders/Rewards/Profile).
+appId: com.delivery.customerApp
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: customer_nav_01_launch
+
+# Login
+- extendedWaitUntil:
+    visible: "Email|אימייל"
+    timeout: 15000
+- tapOn: "Email|אימייל"
+- inputText: "demo.customer@delivery.test"
+- tapOn: "Password|סיסמה"
+- inputText: "DemoCustomer123!"
+- hideKeyboard
+- tapOn:
+    text: "Sign In|התחבר"
+    index: 2
+- extendedWaitUntil:
+    visible: "Search restaurants|חיפוש מסעדות|All Restaurants|כל המסעדות"
+    timeout: 25000
+- takeScreenshot: customer_nav_02_home
+
+# Orders tab (tap 2nd tab by position - iOS exposes nav labels inconsistently)
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    point: "37%, 92%"
+- extendedWaitUntil:
+    visible: "My Orders|ההזמנות שלי"
+    timeout: 12000
+- takeScreenshot: customer_nav_03_orders
+- back
+
+# Rewards tab (3rd tab)
+- tapOn:
+    point: "62%, 92%"
+- extendedWaitUntil:
+    visible: "Rewards & Loyalty|הנאות ונאמנות"
+    timeout: 12000
+- takeScreenshot: customer_nav_04_rewards
+- back
+
+# Profile tab (4th tab)
+- tapOn:
+    point: "87%, 92%"
+- extendedWaitUntil:
+    visible: "My Profile|הפרופיל שלי"
+    timeout: 12000
+- takeScreenshot: customer_nav_05_profile
