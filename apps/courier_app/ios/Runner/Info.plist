@@ -59,5 +59,7 @@
 	<array>
 		<string>com.pravera.flutter_foreground_task.refresh</string>
 	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>

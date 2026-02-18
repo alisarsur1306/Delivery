@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:delivery_common/delivery_common.dart';
 import 'location_task_handler.dart';
@@ -7,6 +7,12 @@ import 'pending_location_store.dart';
 /// In-memory fallback when SQLite unavailable; survives only until app kill.
 final List<Map<String, dynamic>> _pendingLocationUpdates = [];
 
+/// Notifier for UI: when pending queue length exceeds this, show warning.
+const int pendingLocationWarningThreshold = 20;
+
+/// Current in-memory pending location count. UI can watch this to show a banner when > [pendingLocationWarningThreshold].
+int get pendingLocationQueueLength => _pendingLocationUpdates.length;
+
 /// Initializes foreground task and notification. Call from main() after Supabase.init.
 /// Flushes any persisted pending locations from previous session.
 Future<void> initCourierLocationService() async {
@@ -14,8 +20,8 @@ Future<void> initCourierLocationService() async {
   FlutterForegroundTask.init(
     androidNotificationOptions: AndroidNotificationOptions(
       channelId: 'courier_location',
-      channelName: 'מעקב משלוח',
-      channelDescription: 'מעקב מיקום פעיל במהלך משלוח',
+      channelName: globalTranslationService.tr('courier.locationTracking'),
+      channelDescription: globalTranslationService.tr('courier.locationTracking'),
       onlyAlertOnce: true,
     ),
     iosNotificationOptions: const IOSNotificationOptions(
@@ -55,7 +61,8 @@ Future<void> _flushPersistedPendingOnInit() async {
             },
             onConflict: 'order_id',
           );
-    } catch (_) {
+    } catch (e) {
+      debugPrint('_flushPersistedPendingOnInit upsert error: $e');
       await savePendingLocation(
         courierId: payload['courier_id'] as String,
         orderId: payload['order_id'] as String,
@@ -76,7 +83,8 @@ Future<void> _flushPendingUpdates(String courierId, String orderId) async {
       await DeliverySupabase.client
           .from('courier_locations')
           .upsert(payload, onConflict: 'order_id');
-    } catch (_) {
+    } catch (e) {
+      debugPrint('_flushPendingUpdates upsert error: $e');
       await savePendingLocation(
         courierId: payload['courier_id'] as String,
         orderId: payload['order_id'] as String,
@@ -94,7 +102,8 @@ Future<void> _flushPendingUpdates(String courierId, String orderId) async {
           .from('courier_locations')
           .upsert(payload, onConflict: 'order_id');
       _pendingLocationUpdates.removeAt(0);
-    } catch (_) {
+    } catch (e) {
+      debugPrint('_flushPendingUpdates in-memory upsert error: $e');
       break;
     }
   }
@@ -120,7 +129,8 @@ void _onLocationFromTask(Object data) {
         await DeliverySupabase.client
             .from('courier_locations')
             .upsert(payload, onConflict: 'order_id');
-      } catch (_) {
+      } catch (e) {
+        debugPrint('_onLocationFromTask courier_locations upsert error: $e');
         await savePendingLocation(
           courierId: courierId.toString(),
           orderId: orderId.toString(),
@@ -131,6 +141,16 @@ void _onLocationFromTask(Object data) {
         if (_pendingLocationUpdates.length < 50) {
           _pendingLocationUpdates.add(payload);
         }
+      }
+      // Also update profile location for auto-assignment
+      try {
+        await DeliverySupabase.client.from('profiles').update({
+          'last_lat': lat.toDouble(),
+          'last_lng': lng.toDouble(),
+          'last_location_at': payload['updated_at'],
+        }).eq('id', courierId.toString());
+      } catch (e) {
+        debugPrint('_onLocationFromTask profiles update error: $e');
       }
     });
   });
@@ -155,8 +175,8 @@ Future<void> _preSeedCourierLocation(
       },
       onConflict: 'order_id',
     );
-  } catch (_) {
-    // Continue with tracking; real GPS will overwrite when available.
+  } catch (e) {
+    debugPrint('_preSeedCourierLocation error: $e');
   }
 }
 
@@ -189,8 +209,8 @@ Future<void> startCourierLocationTracking({
   } else {
     await FlutterForegroundTask.startService(
       serviceId: 256,
-      notificationTitle: 'משלוח פעיל',
-      notificationText: 'מעקב מיקום פעיל',
+      notificationTitle: globalTranslationService.tr('courier.activeDelivery'),
+      notificationText: globalTranslationService.tr('courier.locationTracking'),
       notificationIcon: null,
       notificationButtons: null,
       callback: startLocationTaskCallback,

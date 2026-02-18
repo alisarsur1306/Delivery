@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
@@ -20,10 +22,26 @@ final courierOnlineProvider = FutureProvider.autoDispose<bool>((ref) async {
   return (res?['is_online'] as bool?) ?? false;
 });
 
+/// Courier's last known position (lat, lng) from their profile row.
+final courierPositionProvider =
+    FutureProvider.autoDispose<({double? lat, double? lng})>((ref) async {
+  final uid = currentUserId;
+  if (uid == null) return (lat: null, lng: null);
+  final res = await DeliverySupabase.client
+      .from('profiles')
+      .select('last_lat, last_lng')
+      .eq('id', uid)
+      .maybeSingle();
+  if (res == null) return (lat: null, lng: null);
+  final lat = (res['last_lat'] as num?)?.toDouble();
+  final lng = (res['last_lng'] as num?)?.toDouble();
+  return (lat: lat, lng: lng);
+});
+
 final availableOrdersProvider = FutureProvider.autoDispose((ref) async {
   final res = await DeliverySupabase.client
       .from('orders')
-      .select('*, restaurants(id, name, address)')
+      .select('*, restaurants(id, name, address, lat, lng)')
       .eq('status', 'READY_FOR_PICKUP')
       .neq('order_type', 'pickup')
       .order('created_at');
@@ -35,6 +53,43 @@ final availableOrdersProvider = FutureProvider.autoDispose((ref) async {
       .toList();
 });
 
+/// Haversine distance in kilometres between two lat/lng points.
+double _haversineKm(double lat1, double lng1, double lat2, double lng2) {
+  const r = 6371.0; // Earth radius in km
+  final dLat = _deg2rad(lat2 - lat1);
+  final dLng = _deg2rad(lng2 - lng1);
+  final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+      math.cos(_deg2rad(lat1)) *
+          math.cos(_deg2rad(lat2)) *
+          math.sin(dLng / 2) *
+          math.sin(dLng / 2);
+  final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+  return r * c;
+}
+
+double _deg2rad(double deg) => deg * math.pi / 180;
+
+/// Returns a formatted distance string ("X.X ק״מ") or null if positions
+/// are unavailable.
+String? _distanceLabel(
+    double? courierLat, double? courierLng, double? restLat, double? restLng) {
+  if (courierLat == null ||
+      courierLng == null ||
+      restLat == null ||
+      restLng == null) {
+    return null;
+  }
+  final km = _haversineKm(courierLat, courierLng, restLat, restLng);
+  return '${km.toStringAsFixed(1)} ק״מ';
+}
+
+/// Returns elapsed minutes since [createdAt] (clamped to 0).
+int _elapsedMinutes(DateTime? createdAt) {
+  if (createdAt == null) return 0;
+  final diff = DateTime.now().toUtc().difference(createdAt.toUtc());
+  return diff.inMinutes.clamp(0, 9999);
+}
+
 class AvailableScreen extends ConsumerStatefulWidget {
   const AvailableScreen({super.key});
 
@@ -45,6 +100,7 @@ class AvailableScreen extends ConsumerStatefulWidget {
 class _AvailableScreenState extends ConsumerState<AvailableScreen> {
   StreamSubscription? _realtimeSub;
   Timer? _locationRefreshTimer;
+  Timer? _clockTimer;
   final Set<String> _selectedOrderIds = {};
   bool _togglingOnline = false;
 
@@ -72,6 +128,7 @@ class _AvailableScreenState extends ConsumerState<AvailableScreen> {
           .update(updates)
           .eq('id', uid);
       ref.invalidate(courierOnlineProvider);
+      ref.invalidate(courierPositionProvider);
       if (value) {
         _locationRefreshTimer?.cancel();
         _locationRefreshTimer = Timer.periodic(
@@ -111,6 +168,7 @@ class _AvailableScreenState extends ConsumerState<AvailableScreen> {
         'last_lng': pos.longitude,
         'last_location_at': DateTime.now().toUtc().toIso8601String(),
       }).eq('id', uid);
+      ref.invalidate(courierPositionProvider);
     } catch (e) {
       debugPrint('_refreshProfileLocation error: $e');
     }
@@ -125,11 +183,16 @@ class _AvailableScreenState extends ConsumerState<AvailableScreen> {
         .listen((_) {
           ref.invalidate(availableOrdersProvider);
         });
+    // Tick every minute so elapsed-time labels stay current.
+    _clockTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
     _locationRefreshTimer?.cancel();
+    _clockTimer?.cancel();
     _realtimeSub?.cancel();
     super.dispose();
   }
@@ -186,6 +249,7 @@ class _AvailableScreenState extends ConsumerState<AvailableScreen> {
   @override
   Widget build(BuildContext context) {
     final isOnline = ref.watch(courierOnlineProvider).value ?? false;
+    final courierPos = ref.watch(courierPositionProvider).value;
     ref.listen(courierOnlineProvider, (_, next) {
       next.whenData((online) {
         if (online && _locationRefreshTimer == null) {
@@ -280,6 +344,13 @@ class _AvailableScreenState extends ConsumerState<AvailableScreen> {
                 itemBuilder: (_, i) {
                   final o = list[i];
                   final isSelected = _selectedOrderIds.contains(o.id);
+                  final distLabel = _distanceLabel(
+                    courierPos?.lat,
+                    courierPos?.lng,
+                    o.restaurant?.lat,
+                    o.restaurant?.lng,
+                  );
+                  final elapsedMin = _elapsedMinutes(o.createdAt);
                   final isNarrow = MediaQuery.sizeOf(context).width < 400;
                   if (isNarrow) {
                     return Card(
@@ -354,6 +425,11 @@ class _AvailableScreenState extends ConsumerState<AvailableScreen> {
                                     o.paymentMethod == 'credit_card' ? _t.tr('common.creditCard') : _t.tr('common.cash'),
                                     style: Theme.of(context).textTheme.bodySmall,
                                   ),
+                                  const Spacer(),
+                                  _DistanceAndWaitChips(
+                                    distLabel: distLabel,
+                                    elapsedMin: elapsedMin,
+                                  ),
                                 ],
                               ),
                               const SizedBox(height: 8),
@@ -407,10 +483,20 @@ class _AvailableScreenState extends ConsumerState<AvailableScreen> {
                         StatusChip(status: o.status),
                       ],
                     ),
-                    subtitle: Text(
-                      '${o.deliveryAddress} · ${formatPrice(o.total)} · ${o.paymentMethod == 'credit_card' ? _t.tr('common.creditCard') : _t.tr('common.cash')}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${o.deliveryAddress} · ${formatPrice(o.total)} · ${o.paymentMethod == 'credit_card' ? _t.tr('common.creditCard') : _t.tr('common.cash')}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 4),
+                        _DistanceAndWaitChips(
+                          distLabel: distLabel,
+                          elapsedMin: elapsedMin,
+                        ),
+                      ],
                     ),
                     trailing: Semantics(
                       label: _t.tr('courier.claimDelivery'),
@@ -443,6 +529,72 @@ class _AvailableScreenState extends ConsumerState<AvailableScreen> {
           onRetry: () => ref.invalidate(availableOrdersProvider),
         ),
       ),
+    );
+  }
+}
+
+/// Small row of chips showing distance to restaurant and wait time.
+class _DistanceAndWaitChips extends StatelessWidget {
+  const _DistanceAndWaitChips({
+    required this.distLabel,
+    required this.elapsedMin,
+  });
+
+  final String? distLabel;
+  final int elapsedMin;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    // Colour-code wait time: <5 min green, 5–15 amber, >15 red
+    final waitColor = elapsedMin < 5
+        ? Colors.green.shade700
+        : elapsedMin < 15
+            ? Colors.orange.shade700
+            : scheme.error;
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        if (distLabel != null)
+          _InfoPill(
+            icon: Icons.near_me,
+            label: distLabel!,
+            color: scheme.secondary,
+          ),
+        _InfoPill(
+          icon: Icons.schedule,
+          label: _t.tr('courier.waitingMinutes', args: {'minutes': '$elapsedMin'}),
+          color: waitColor,
+        ),
+      ],
+    );
+  }
+}
+
+class _InfoPill extends StatelessWidget {
+  const _InfoPill({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 12, color: color),
+        const SizedBox(width: 3),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w600),
+        ),
+      ],
     );
   }
 }

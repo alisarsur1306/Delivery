@@ -1,60 +1,44 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:delivery_common/delivery_common.dart';
+import 'package:delivery_ui/delivery_ui.dart';
 
-/// הצהרת נגישות – ת"י 5568 רמה AA (חוק שוויון זכויות לאנשים עם מוגבלות).
-/// לפני השקה: עדכן את _accessibilityCoordinator בפרטים האמיתיים.
-const String _accessibilityCoordinator =
-    'לפניות בנושא נגישות: שם רכז הנגישות, טלפון: 00-0000000, דוא"ל: accessibility@example.com. (יש להחליף בפרטים האמיתיים לפני השקה.)';
+/// Accessibility statement – Israeli standard 5568 level AA.
 class AccessibilityStatementScreen extends StatelessWidget {
   const AccessibilityStatementScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final t = globalTranslationService;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('הצהרת נגישות'),
+        title: Text(t.tr('accessibility.title')),
         leading: Semantics(
-          label: 'חזרה',
+          label: t.tr('common.back'),
           child: IconButton(
             icon: const Icon(Icons.arrow_back),
             onPressed: () => context.pop(),
-            tooltip: 'חזרה',
+            tooltip: t.tr('common.back'),
           ),
         ),
       ),
       body: ListView(
         padding: const EdgeInsetsDirectional.all(16),
         children: [
+          _section(context, t.tr('accessibility.intro'), t.tr('accessibility.intro')),
+          _section(context, t.tr('accessibility.standards'), t.tr('accessibility.standardsText')),
           _section(
             context,
-            'מחויבות הארגון',
-            'אנו מחויבים לאפשר שימוש שוויוני באפליקציה לאנשים עם מוגבלות, ולשפר את חוויית המשתמש עבור כלל הלקוחות.',
+            t.tr('accessibility.features'),
+            '${t.tr('accessibility.feature1')}\n${t.tr('accessibility.feature2')}\n${t.tr('accessibility.feature3')}\n${t.tr('accessibility.feature4')}\n${t.tr('accessibility.feature5')}',
           ),
+          _section(context, t.tr('accessibility.contact'), t.tr('accessibility.contactText')),
           _section(
             context,
-            'תקן ייחוס',
-            'ההתאמות בוצעו לפי תקן ישראלי ת"י 5568 לנגישות תכנים דיגיטליים ברמה AA, בהתאם לעקרונות WCAG 2.1.',
+            t.tr('accessibility.contactEmail'),
+            accessibilityCoordinatorContact,
           ),
-          _section(
-            context,
-            'אמצעים קיימים',
-            '• תמיכה בקוראי מסך (TalkBack, VoiceOver)\n• ניגודיות צבעים וטקסט קריא\n• אזורי מגע מינימליים (48x48 dp)\n• ניווט לוגי ותמיכה ב-RTL',
-          ),
-          _section(
-            context,
-            'פרטי רכז נגישות',
-            _accessibilityCoordinator,
-          ),
-          _section(
-            context,
-            'פערים ידועים',
-            'מסמכי PDF או תכנים חיצוניים שאינם בשליטתנו עלולים שלא להיות מונגשים במלואם. נשאף לתקן בעיות שתדווחו לנו.',
-          ),
-          _section(
-            context,
-            'דרכי פנייה',
-            'לדיווח על תקלת נגישות או בקשה להתאמה: צרו קשר במייל המצוין בסעיף פרטי רכז נגישות או דרך טופס הפניות באתר.',
-          ),
+          _section(context, t.tr('accessibility.lastUpdated'), t.tr('accessibility.lastUpdated')),
         ],
       ),
     );
@@ -62,7 +46,7 @@ class AccessibilityStatementScreen extends StatelessWidget {
 
   Widget _section(BuildContext context, String title, String body) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsetsDirectional.only(bottom: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

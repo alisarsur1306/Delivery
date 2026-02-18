@@ -30,6 +30,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   cupertino_icons: ^1.0.8
   sentry_flutter: ^9.10.0
   delivery_common:
@@ -46,6 +48,8 @@ dependencies:
   sqflite: ^2.3.2
   path: ^1.9.0
   path_provider: ^2.1.2
+  url_launcher: ^6.2.5
+  shared_preferences: ^2.3.0
 
 dev_dependencies:
   flutter_test:

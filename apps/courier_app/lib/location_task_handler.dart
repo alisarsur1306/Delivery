@@ -42,8 +42,9 @@ class CourierLocationTaskHandler extends TaskHandler {
       inGeofence = d < _geofenceRadiusM;
     }
     if (inGeofence) return _minDistanceStationary;
-    if (_recentPositions.length < _maxRecentPositions)
+    if (_recentPositions.length < _maxRecentPositions) {
       return _minDistanceMoving;
+    }
     final first = _recentPositions.first;
     for (final p in _recentPositions) {
       if (_distanceMeters(first.lat, first.lng, p.lat, p.lng) >
@@ -82,8 +83,9 @@ class CourierLocationTaskHandler extends TaskHandler {
       _lastLat = lat;
       _lastLng = lng;
       _recentPositions.add((lat: lat, lng: lng));
-      if (_recentPositions.length > _maxRecentPositions)
+      if (_recentPositions.length > _maxRecentPositions) {
         _recentPositions.removeAt(0);
+      }
       FlutterForegroundTask.updateService(
         notificationText:
             '${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)}',

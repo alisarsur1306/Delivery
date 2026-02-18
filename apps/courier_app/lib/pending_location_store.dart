@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
@@ -54,8 +55,8 @@ Future<void> savePendingLocation({
         },
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
-    } catch (_) {
-      // Fallback to in-memory handled by caller
+    } catch (e) {
+      debugPrint('savePendingLocation error: $e');
     }
   }
 }
@@ -76,7 +77,8 @@ Future<Map<String, dynamic>?> popPendingLocation() async {
         'lng': row['lng'],
         'updated_at': row['updated_at'],
       };
-    } catch (_) {
+    } catch (e) {
+      debugPrint('popPendingLocation error: $e');
       return null;
     }
   }
@@ -90,7 +92,8 @@ Future<int> pendingCount() async {
       final db = await _getDb();
       final result = await db.rawQuery('SELECT count(*) AS c FROM $_table');
       return result.first['c'] as int? ?? 0;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('pendingCount error: $e');
       return 0;
     }
   }
