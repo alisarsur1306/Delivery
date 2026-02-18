@@ -1,6 +1,6 @@
 # פרטי התחברות – משתמשי דוגמה
 
-- **Backend (פרוד):** https://delivery-backend-e75e.onrender.com
+(אין שרת Backend נפרד בפרוד – האפליקציה מתחברת ל-Supabase ו-Edge Functions בלבד.)
 
 ## הרצת האפליקציה
 
@@ -59,5 +59,24 @@ cd apps/customer_app && flutter run -d chrome \
 
 ---
 
-> משתמשים נוצרים ע"י: `cd backend && node scripts/create-all-users.js`  
+> משתמשים נוצרים ע"י: `cd backend && node scripts/create-all-users.js`
 > (דורש SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY ב-backend/.env)
+
+---
+
+## Here Geocoding API
+
+**שימוש**: ג'יאוקודינג הפוך (קואורדינטות → כתובת) ב-`MapLocationPickerScreen` של customer_app.
+
+**רישום**: https://developer.here.com (חינמי עד 250,000 בקשות/חודש, מותר לשימוש מסחרי)
+
+**הגדרה**:
+1. צור חשבון ב-https://developer.here.com
+2. צור API key חדש (REST > Geocoding & Search)
+3. הוסף ל-`backend/.env`:
+   ```
+   HERE_API_KEY=your_key_here
+   ```
+4. `run_customer.sh` יעביר אותו אוטומטית כ-`--dart-define=HERE_API_KEY=...`
+
+**ללא המפתח**: האפליקציה מציגה קואורדינטות גולמיות (ללא קריסה, ללא שגיאה) — degradation אלגנטי מלא.
