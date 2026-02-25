@@ -47,9 +47,18 @@ All five targets should pass with zero issues.
 
 No automated tests exist yet (`test/` directories are absent).
 
+### Supabase credentials
+
+The project uses a Supabase publishable key (`sb_publishable_...`, 46 chars). This newer key format works for Auth but **not** for the PostgREST Data API. The `supabase_flutter` SDK handles this transparently for normal app operations.
+
+A test user exists: `testflow-1771159396720@gmail.com` / `TestPass123!` (confirmed working).
+
+The Supabase project has `mailer_autoconfirm: false` — new signups require email confirmation. Use existing test accounts or the Supabase Dashboard to confirm new users.
+
 ### Key caveats
 
-- The app uses `String.fromEnvironment` for Supabase creds, which are compile-time constants. Changing env vars requires a full restart (hot reload does not pick up new `--dart-define` values).
+- **Compile-time `--dart-define`**: The app uses `String.fromEnvironment` for Supabase creds. These are compile-time constants — changing env vars requires killing the dev server and restarting (hot reload does **not** pick up new values).
+- **Browser cache after restart**: After restarting the dev server with new `--dart-define` values, hard-refresh the browser (`Ctrl+Shift+R`) to load the freshly compiled JS. Stale cached JS will still contain the old values.
 - `flutter run -d web-server` starts a headless web server (no browser launch); use `-d chrome` to auto-launch Chrome.
 - The Node.js `backend/` is legacy/optional. The Flutter apps connect directly to hosted Supabase.
 - Google Fonts are fetched at runtime over the network; first load may be slow.
